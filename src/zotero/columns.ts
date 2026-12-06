@@ -1,0 +1,155 @@
+import type { CacheStore } from "../core/cache-store";
+import {
+  formatCcfTooltip,
+  formatOpenAlexVenueCell,
+  getBadgeVariant,
+  getCcfColumnSortValue,
+} from "../core/column-format";
+
+export const PLUGIN_ID = "openalex-ccf@zotero-plugin.local";
+
+function getLocalVenue(item?: Zotero.Item): string {
+  if (!item) return "";
+  try {
+    if (item.itemType === "conferencePaper") {
+      return (
+        item.getField("proceedingsTitle", false, true) ||
+        item.getField("conferenceName", false, true) ||
+        item.getField("publicationTitle", false, true) ||
+        ""
+      );
+    }
+    return (
+      item.getField("publicationTitle", false, true) ||
+      item.getField("proceedingsTitle", false, true) ||
+      ""
+    );
+  } catch {
+    return "";
+  }
+}
+
+function getAppLocale(): string {
+  try {
+    return Services?.locale?.appLocaleAsBCP47 || "zh-CN";
+  } catch {
+    return "zh-CN";
+  }
+}
+
+export class ColumnManager {
+  private registeredKeys: string[] = [];
+
+  async register(cacheStore: CacheStore): Promise<void> {
+    const l10n = new Localization(["openalex-ccf.ftl"]);
+    const rankLabel =
+      (await l10n.formatValue("openalex-ccf-col-rank")) || "CCF 评级";
+    const venueLabel =
+      (await l10n.formatValue("openalex-ccf-col-venue")) || "OpenAlex 来源";
+
+    const rankKey = await Zotero.ItemTreeManager.registerColumn({
+      dataKey: "ccfRank",
+      label: rankLabel,
+      pluginID: PLUGIN_ID,
+      enabledTreeIDs: ["main"],
+      width: "84px",
+      minWidth: 68,
+      zoteroPersist: ["width", "hidden", "sortDirection"],
+      dataProvider: (item: Zotero.Item) => {
+        if (!item || !item.isRegularItem()) return "";
+        const record = cacheStore.get(item.libraryID, item.key);
+        return getCcfColumnSortValue(record);
+      },
+      // Must be a regular function so `this` binds to Zotero ItemTree for getRow(index)
+      renderCell(index, data, column, _isFirstColumn, doc) {
+        const cell = doc.createElement("span");
+        cell.className = `cell ${column.className}`;
+
+        if (!data) {
+          return cell;
+        }
+
+        const item = this?.getRow?.(index)?.ref;
+        const record =
+          item && item.isRegularItem()
+            ? cacheStore.get(item.libraryID, item.key)
+            : undefined;
+        const tooltip = formatCcfTooltip(record, getAppLocale());
+        const variant = getBadgeVariant(data);
+
+        const badge = doc.createElement("span");
+        badge.className = `openalex-ccf-badge openalex-ccf-badge-${variant}`;
+        badge.textContent = data;
+        if (tooltip) {
+          badge.title = tooltip;
+          cell.title = tooltip;
+        }
+        cell.appendChild(badge);
+        return cell;
+      },
+    });
+    if (rankKey) this.registeredKeys.push(rankKey);
+
+    const venueKey = await Zotero.ItemTreeManager.registerColumn({
+      dataKey: "openalexVenue",
+      label: venueLabel,
+      pluginID: PLUGIN_ID,
+      enabledTreeIDs: ["main"],
+      width: "180px",
+      minWidth: 96,
+      zoteroPersist: ["width", "hidden", "sortDirection"],
+      dataProvider: (item: Zotero.Item) => {
+        if (!item || !item.isRegularItem()) return "";
+        const record = cacheStore.get(item.libraryID, item.key);
+        const formatted = formatOpenAlexVenueCell(
+          record,
+          getLocalVenue(item),
+          getAppLocale(),
+        );
+        return formatted.text;
+      },
+      renderCell(index, data, column, _isFirstColumn, doc) {
+        const cell = doc.createElement("span");
+        cell.className = `cell ${column.className} openalex-ccf-venue-cell`;
+        if (!data) {
+          return cell;
+        }
+
+        const item = this?.getRow?.(index)?.ref;
+        const record =
+          item && item.isRegularItem()
+            ? cacheStore.get(item.libraryID, item.key)
+            : undefined;
+        const formatted = formatOpenAlexVenueCell(
+          record,
+          getLocalVenue(item),
+          getAppLocale(),
+        );
+
+        const textSpan = doc.createElement("span");
+        textSpan.className = formatted.differs
+          ? "openalex-ccf-venue-text openalex-ccf-venue-diff"
+          : "openalex-ccf-venue-text";
+        textSpan.textContent = data;
+        if (formatted.tooltip) {
+          textSpan.title = formatted.tooltip;
+          cell.title = formatted.tooltip;
+        }
+        cell.appendChild(textSpan);
+        return cell;
+      },
+    });
+    if (venueKey) this.registeredKeys.push(venueKey);
+  }
+
+  async unregister(): Promise<void> {
+    for (const key of this.registeredKeys) {
+      try {
+        await Zotero.ItemTreeManager.unregisterColumn(key);
+      } catch (err) {
+        Zotero.logError(err);
+      }
+    }
+    this.registeredKeys = [];
+  }
+}

@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import ccfCatalogRaw from "../src/data/ccf-2026.json";
+import venueAliasesRaw from "../src/data/venue-aliases.json";
+import { CCFMatcher, normalizeIssn } from "../src/core/ccf-matcher";
+import type { CCFCatalog, VenueAliasFile } from "../src/types/ccf";
+
+const matcher = new CCFMatcher(
+  ccfCatalogRaw as unknown as CCFCatalog,
+  venueAliasesRaw as unknown as VenueAliasFile,
+);
+
+describe("CCFMatcher", () => {
+  it("normalizes ISSNs reliably", () => {
+    expect(normalizeIssn("1386145x")).toBe("1386-145X");
+    expect(normalizeIssn("0162-8828")).toBe("0162-8828");
+    expect(normalizeIssn("invalid")).toBeNull();
+  });
+
+  it("L1: matches journals accurately by ISSN", () => {
+    const tpami = matcher.match({ issns: ["0162-8828"] });
+    expect(tpami.rank).toBe("A");
+    expect(tpami.entry?.abbr).toBe("TPAMI");
+    expect(tpami.matchedBy).toBe("issn");
+    expect(tpami.confidence).toBe("high");
+
+    const wwwJournal = matcher.match({ issns: ["1386145x"] });
+    expect(wwwJournal.rank).toBe("B");
+    expect(wwwJournal.entry?.name).toBe("World Wide Web");
+    expect(wwwJournal.matchedBy).toBe("issn");
+
+    const discover = matcher.match({ issns: ["2948-2992"] });
+    expect(discover.rank).toBe("C");
+    expect(discover.entry?.name).toBe("Discover Computing");
+  });
+
+  it("L2: matches full names with proceedings and edition boilerplate stripped", () => {
+    const sosp = matcher.match({
+      venueName:
+        "Proceedings of the 29th Annual ACM Symposium on Operating Systems Principles",
+      sourceType: "conference",
+    });
+    expect(sosp.rank).toBe("A");
+    expect(sosp.entry?.abbr).toBe("SOSP");
+    expect(sosp.matchedBy).toBe("exact_name");
+  });
+
+  it("L3: matches OpenAlex conference/journal aliases and 2026 renamed titles", () => {
+    const neuripsRaw = matcher.match({
+      venueName: "neural information processing systems",
+      rawVenueName: "Advances in Neural Information Processing Systems 30",
+      sourceType: "conference",
+    });
+    expect(neuripsRaw.rank).toBe("A");
+    expect(neuripsRaw.entry?.abbr).toBe("NeurIPS");
+    expect(neuripsRaw.matchedBy).toBe("alias");
+
+    const pvldb = matcher.match({
+      venueName: "Proceedings of the VLDB Endowment",
+      sourceType: "journal",
+    });
+    expect(pvldb.rank).toBe("A");
+    expect(pvldb.entry?.abbr).toBe("VLDB");
+
+    const sigmod = matcher.match({
+      venueName: "Proceedings of the ACM on Management of Data",
+    });
+    expect(sigmod.rank).toBe("A");
+    expect(sigmod.entry?.abbr).toBe("SIGMOD");
+
+    const cvprOpenAlex = matcher.match({
+      venueName:
+        "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+      rawVenueName:
+        "2016 IEEE Conference on Computer Vision and Pattern Recognition (CVPR)",
+      sourceType: "conference",
+    });
+    expect(cvprOpenAlex.rank).toBe("A");
+    expect(cvprOpenAlex.entry?.abbr).toBe("CVPR");
+
+    const fiteeLegacy = matcher.match({
+      venueName: "Frontiers of Information Technology & Electronic Engineering",
+    });
+    expect(fiteeLegacy.rank).toBe("C");
+    expect(fiteeLegacy.entry?.abbr).toBe("EITEE");
+
+    const irLegacy = matcher.match({
+      venueName: "Information Retrieval Journal",
+    });
+    expect(irLegacy.rank).toBe("C");
+    expect(irLegacy.entry?.name).toBe("Discover Computing");
+  });
+
+  it("L4: matches parenthetical 3+ char abbreviations while guarding against 2-char false positives", () => {
+    const cvpr = matcher.match({
+      venueName:
+        "2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)",
+      sourceType: "conference",
+    });
+    expect(cvpr.rank).toBe("A");
+    expect(cvpr.entry?.abbr).toBe("CVPR");
+
+    const sigmod25 = matcher.match({
+      venueName: "Unknown Special Volume (SIGMOD '25)",
+      sourceType: "conference",
+    });
+    expect(sigmod25.rank).toBe("A");
+    expect(sigmod25.entry?.abbr).toBe("SIGMOD");
+
+    // 2-character parentheticals like (TC), (AI), (CC) must NOT false-match
+    expect(
+      matcher.match({ venueName: "Journal of Modern Studies (TC)" }).rank,
+    ).toBe("None");
+    expect(
+      matcher.match({ venueName: "International Workshop on Edge (AI)" }).rank,
+    ).toBe("None");
+    expect(
+      matcher.match({ venueName: "Proceedings of Cloud Computing (CC)" }).rank,
+    ).toBe("None");
+  });
+
+  it("does not misclassify non-CCF venues", () => {
+    expect(matcher.match({ venueName: "IEEE Access" }).rank).toBe("None");
+    expect(matcher.match({ venueName: "arXiv" }).rank).toBe("None");
+    expect(matcher.match({ venueName: "Nature" }).rank).toBe("None");
+    expect(matcher.match({ venueName: "PLOS ONE" }).rank).toBe("None");
+  });
+});

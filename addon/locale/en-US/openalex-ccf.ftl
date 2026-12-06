@@ -1,0 +1,31 @@
+openalex-ccf-col-rank = CCF Rank
+openalex-ccf-col-venue = OpenAlex Venue
+
+openalex-ccf-menu-root =
+  .label = OpenAlex CCF Rank
+openalex-ccf-menu-query =
+  .label = Fetch CCF Rank (OpenAlex)
+openalex-ccf-menu-force-query =
+  .label = Force Re-query OpenAlex
+openalex-ccf-menu-writeback =
+  .label = Write OpenAlex Venue Back to Item
+openalex-ccf-menu-clear-cache =
+  .label = Clear Cached CCF Data
+
+openalex-ccf-prefs-api-heading = OpenAlex API Settings
+openalex-ccf-prefs-api-desc = Starting in 2026, a free OpenAlex API key (openalex.org/settings/api) provides a $1/day budget and 30 req/s. Leave blank to use keyless mode.
+openalex-ccf-prefs-apikey-label = API Key:
+openalex-ccf-prefs-show-btn =
+  .label = Show
+openalex-ccf-prefs-test-btn =
+  .label = Test Connection / Quota
+openalex-ccf-prefs-behavior-heading = Automation & Matching
+openalex-ccf-prefs-auto-query =
+  .label = Automatically query OpenAlex when new items are added
+openalex-ccf-prefs-local-fallback =
+  .label = Fallback to local Zotero venue metadata if OpenAlex finds no match
+openalex-ccf-prefs-data-heading = Built-in Catalog & Local Cache
+openalex-ccf-prefs-refresh-stats =
+  .label = Refresh Stats
+openalex-ccf-prefs-clear-cache =
+  .label = Clear All Cache

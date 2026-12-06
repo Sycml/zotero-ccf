@@ -1,0 +1,314 @@
+{
+  "aliases": [
+    {
+      "alias": "Advances in Neural Information Processing Systems",
+      "targetName": "Conference on Neural Information Processing Systems",
+      "type": "conference"
+    },
+    {
+      "alias": "Neural Information Processing Systems",
+      "targetName": "Conference on Neural Information Processing Systems",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the AAAI Conference on Artificial Intelligence",
+      "targetName": "AAAI Conference on Artificial Intelligence",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition",
+      "targetName": "IEEE/CVF Computer Vision and Pattern Recognition Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE Conference on Computer Vision and Pattern Recognition",
+      "targetName": "IEEE/CVF Computer Vision and Pattern Recognition Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition",
+      "targetName": "IEEE/CVF Computer Vision and Pattern Recognition Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE/CVF Conference on Computer Vision and Pattern Recognition",
+      "targetName": "IEEE/CVF Computer Vision and Pattern Recognition Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE/CVF International Conference on Computer Vision",
+      "targetName": "International Conference on Computer Vision",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the IEEE/CVF International Conference on Computer Vision",
+      "targetName": "International Conference on Computer Vision",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE International Conference on Computer Vision",
+      "targetName": "International Conference on Computer Vision",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the VLDB Endowment",
+      "targetName": "International Conference on Very Large Data Bases",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the ACM on Management of Data",
+      "targetName": "ACM SIGMOD Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the ACM SIGMOD International Conference on Management of Data",
+      "targetName": "ACM SIGMOD Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "International Conference on Management of Data",
+      "targetName": "ACM SIGMOD Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "ACM SIGKDD International Conference on Knowledge Discovery and Data Mining",
+      "targetName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the ACM SIGKDD Conference on Knowledge Discovery and Data Mining",
+      "targetName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the Annual Meeting of the Association for Computational Linguistics",
+      "targetName": "Annual Meeting of the Association for Computational Linguistics",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the Conference on Empirical Methods in Natural Language Processing",
+      "targetName": "Conference on Empirical Methods in Natural Language Processing",
+      "type": "conference"
+    },
+    {
+      "alias": "Findings of the Association for Computational Linguistics: ACL",
+      "targetName": "Annual Meeting of the Association for Computational Linguistics",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the International Conference on Machine Learning",
+      "targetName": "International Conference on Machine Learning",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the International Conference on Learning Representations",
+      "targetName": "International Conference on Learning Representations",
+      "type": "conference"
+    },
+    {
+      "alias": "International Joint Conference on Artificial Intelligence",
+      "targetName": "International Joint Conference on Artificial Intelligence",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the International Joint Conference on Artificial Intelligence",
+      "targetName": "International Joint Conference on Artificial Intelligence",
+      "type": "conference"
+    },
+    {
+      "alias": "European Conference on Computer Vision",
+      "targetName": "European Conference on Computer Vision",
+      "type": "conference"
+    },
+    {
+      "alias": "Computer Vision – ECCV",
+      "targetName": "European Conference on Computer Vision",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE Symposium on Security and Privacy",
+      "targetName": "IEEE Symposium on Security and Privacy",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the ACM SIGSAC Conference on Computer and Communications Security",
+      "targetName": "ACM Conference on Computer and Communications Security",
+      "type": "conference"
+    },
+    {
+      "alias": "ACM SIGSAC Conference on Computer and Communications Security",
+      "targetName": "ACM Conference on Computer and Communications Security",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the USENIX Security Symposium",
+      "targetName": "USENIX Security Symposium",
+      "type": "conference"
+    },
+    {
+      "alias": "Network and Distributed System Security Symposium",
+      "targetName": "Network and Distributed System Security Symposium",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the Network and Distributed System Security Symposium",
+      "targetName": "Network and Distributed System Security Symposium",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the ACM Symposium on Operating Systems Principles",
+      "targetName": "ACM Symposium on Operating Systems Principles",
+      "type": "conference"
+    },
+    {
+      "alias": "Symposium on Operating Systems Principles",
+      "targetName": "ACM Symposium on Operating Systems Principles",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the USENIX Symposium on Operating Systems Design and Implementation",
+      "targetName": "USENIX Symposium on Operating Systems Design and Implementation",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the USENIX Symposium on Networked Systems Design and Implementation",
+      "targetName": "Symposium on Network System Design and Implementation",
+      "type": "conference"
+    },
+    {
+      "alias": "USENIX Symposium on Networked Systems Design and Implementation",
+      "targetName": "Symposium on Network System Design and Implementation",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the ACM SIGCOMM Conference",
+      "targetName": "ACM International Conference on Applications, Technologies, Architectures, and Protocols for Computer Communication",
+      "type": "conference"
+    },
+    {
+      "alias": "ACM SIGCOMM",
+      "targetName": "ACM International Conference on Applications, Technologies, Architectures, and Protocols for Computer Communication",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the ACM Web Conference",
+      "targetName": "The Web Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "International World Wide Web Conference",
+      "targetName": "The Web Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "International World Wide Web Conferences",
+      "targetName": "The Web Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "WWW",
+      "targetName": "The Web Conference",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the CHI Conference on Human Factors in Computing Systems",
+      "targetName": "ACM Conference on Human Factors in Computing Systems",
+      "type": "conference"
+    },
+    {
+      "alias": "CHI Conference on Human Factors in Computing Systems",
+      "targetName": "ACM Conference on Human Factors in Computing Systems",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the IEEE/ACM International Conference on Software Engineering",
+      "targetName": "International Conference on Software Engineering",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE/ACM International Conference on Software Engineering",
+      "targetName": "International Conference on Software Engineering",
+      "type": "conference"
+    },
+    {
+      "alias": "ACM SIGPLAN Conference on Programming Language Design and Implementation",
+      "targetName": "ACM SIGPLAN Conference on Programming Language Design and Implementation",
+      "type": "conference"
+    },
+    {
+      "alias": "ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages",
+      "targetName": "ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings of the International Symposium on Computer Architecture",
+      "targetName": "International Symposium on Computer Architecture",
+      "type": "conference"
+    },
+    {
+      "alias": "ACM/IEEE International Symposium on Computer Architecture",
+      "targetName": "International Symposium on Computer Architecture",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE/ACM International Symposium on Microarchitecture",
+      "targetName": "IEEE/ACM International Symposium on Microarchitecture",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE International Symposium on High-Performance Computer Architecture",
+      "targetName": "IEEE International Symposium on High Performance Computer Architecture",
+      "type": "conference"
+    },
+    {
+      "alias": "International Conference on Architectural Support for Programming Languages and Operating Systems",
+      "targetName": "International Conference on Architectural Support for Programming Languages and Operating Systems",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE/ACM Transactions on Networking",
+      "targetName": "IEEE Transactions on Networking",
+      "type": "journal"
+    },
+    {
+      "alias": "Frontiers of Information Technology & Electronic Engineering",
+      "targetName": "ENGINEERING Information Technology & Electronic Engineering",
+      "type": "journal"
+    },
+    {
+      "alias": "FITEE",
+      "targetName": "ENGINEERING Information Technology & Electronic Engineering",
+      "type": "journal"
+    },
+    {
+      "alias": "Information Retrieval",
+      "targetName": "Discover Computing",
+      "type": "journal"
+    },
+    {
+      "alias": "Information Retrieval Journal",
+      "targetName": "Discover Computing",
+      "type": "journal"
+    },
+    {
+      "alias": "Computer Animation and Virtual Worlds",
+      "targetName": "International Conference on Computer Animation, Social Agents, and Extended Reality",
+      "type": "conference"
+    },
+    {
+      "alias": "Proceedings on Privacy Enhancing Technologies",
+      "targetName": "Privacy Enhancing Technologies Symposium",
+      "type": "conference"
+    },
+    {
+      "alias": "IEEE Transactions on Geoscience and Remote Sensing",
+      "targetName": "IEEE Transactions on Geoscience and Remote Sensing",
+      "type": "journal"
+    },
+    {
+      "alias": "Journal of Machine Learning Research",
+      "targetName": "Journal of Machine Learning Research",
+      "type": "journal"
+    }
+  ]
+}

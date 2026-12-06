@@ -1,0 +1,25 @@
+{
+  "name": "zotero-openalex-ccf",
+  "version": "1.0.0",
+  "description": "Zotero 10 plugin to fetch publication venues from OpenAlex and display CCF 2026 rankings.",
+  "type": "module",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sycml/zotero-ccf.git"
+  },
+  "homepage": "https://github.com/Sycml/zotero-ccf#readme",
+  "scripts": {
+    "build:ccf": "node scripts/build-ccf-2026.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "node scripts/build-xpi.mjs",
+    "smoke": "node scripts/smoke-openalex.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "smol-toml": "^1.3.1",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}

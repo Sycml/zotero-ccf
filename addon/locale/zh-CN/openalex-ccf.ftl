@@ -1,0 +1,31 @@
+openalex-ccf-col-rank = CCF 评级
+openalex-ccf-col-venue = OpenAlex 来源
+
+openalex-ccf-menu-root =
+  .label = OpenAlex CCF 评级
+openalex-ccf-menu-query =
+  .label = 获取 CCF 评级（OpenAlex）
+openalex-ccf-menu-force-query =
+  .label = 强制重新查询 OpenAlex
+openalex-ccf-menu-writeback =
+  .label = 将 OpenAlex 期刊写回文献字段
+openalex-ccf-menu-clear-cache =
+  .label = 清除所选文献 CCF 缓存
+
+openalex-ccf-prefs-api-heading = OpenAlex API 配置
+openalex-ccf-prefs-api-desc = 自 2026 年起，OpenAlex 建议配置免费 API Key（openalex.org/settings/api）以获得每日 $1 额度与 30 req/s 速率；留空时将使用免 Key 模式。
+openalex-ccf-prefs-apikey-label = API Key：
+openalex-ccf-prefs-show-btn =
+  .label = 显示
+openalex-ccf-prefs-test-btn =
+  .label = 测试连接 / 查看额度
+openalex-ccf-prefs-behavior-heading = 自动化与匹配策略
+openalex-ccf-prefs-auto-query =
+  .label = 新增文献时自动通过 OpenAlex 查询 CCF 评级
+openalex-ccf-prefs-local-fallback =
+  .label = OpenAlex 未命中时尝试使用文献本地期刊字段匹配 CCF
+openalex-ccf-prefs-data-heading = 内置目录与本地缓存
+openalex-ccf-prefs-refresh-stats =
+  .label = 刷新统计
+openalex-ccf-prefs-clear-cache =
+  .label = 清空全部缓存

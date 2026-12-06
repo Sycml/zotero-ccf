@@ -1,0 +1,113 @@
+/* CCF Rank Badge Styles for Zotero 10 ItemTree (Light & Dark themes) */
+
+.openalex-ccf-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  border: 1px solid transparent;
+  user-select: none;
+}
+
+.openalex-ccf-badge-a {
+  background-color: #fee2e2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.openalex-ccf-badge-b {
+  background-color: #fef3c7;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.openalex-ccf-badge-c {
+  background-color: #dbeafe;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.openalex-ccf-badge-none {
+  background-color: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  .openalex-ccf-badge-a {
+    background-color: #7f1d1d;
+    color: #fecaca;
+    border-color: #991b1b;
+  }
+
+  .openalex-ccf-badge-b {
+    background-color: #78350f;
+    color: #fde68a;
+    border-color: #92400e;
+  }
+
+  .openalex-ccf-badge-c {
+    background-color: #1e3a8a;
+    color: #bfdbfe;
+    border-color: #1d4ed8;
+  }
+
+  .openalex-ccf-badge-none {
+    background-color: #374151;
+    color: #d1d5db;
+    border-color: #4b5563;
+  }
+}
+
+/* Preserve contrast when tree row is highlighted/selected */
+.row.selected .openalex-ccf-badge {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.openalex-ccf-venue-diff {
+  font-weight: 500;
+}
+
+/* Preferences Pane Styles */
+.openalex-ccf-prefs {
+  padding: 8px 4px;
+}
+
+.openalex-ccf-pref-row {
+  margin-top: 6px;
+  gap: 6px;
+}
+
+.openalex-ccf-status {
+  margin-top: 6px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.openalex-ccf-status-ok {
+  color: #15803d;
+}
+
+.openalex-ccf-status-err {
+  color: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .openalex-ccf-status-ok {
+    color: #86efac;
+  }
+  .openalex-ccf-status-err {
+    color: #fca5a5;
+  }
+}
+
+.openalex-ccf-stats-line {
+  margin: 4px 0;
+  font-size: 12px;
+}

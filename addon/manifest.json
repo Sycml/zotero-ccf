@@ -1,0 +1,20 @@
+{
+  "manifest_version": 2,
+  "name": "OpenAlex CCF Rank",
+  "version": "1.0.0",
+  "description": "Fetch publication venues from OpenAlex and display CCF 2026 rankings.",
+  "homepage_url": "https://github.com/Sycml/zotero-ccf",
+  "author": "OpenAlex CCF Rank Contributors",
+  "icons": {
+    "48": "content/icons/icon-48.png",
+    "96": "content/icons/icon-96.png"
+  },
+  "applications": {
+    "zotero": {
+      "id": "openalex-ccf@zotero-plugin.local",
+      "update_url": "https://raw.githubusercontent.com/Sycml/zotero-ccf/main/updates.json",
+      "strict_min_version": "8.0",
+      "strict_max_version": "11.*"
+    }
+  }
+}

@@ -1,0 +1,90 @@
+<linkset>
+  <html:link rel="localization" href="openalex-ccf.ftl" />
+</linkset>
+
+<vbox
+  id="openalex-ccf-prefpane-root"
+  class="openalex-ccf-prefs"
+  onload="window.OpenAlexCCFPrefs &amp;&amp; window.OpenAlexCCFPrefs.init()"
+  onshowing="window.OpenAlexCCFPrefs &amp;&amp; window.OpenAlexCCFPrefs.init()"
+>
+  <groupbox>
+    <label>
+      <html:h2 data-l10n-id="openalex-ccf-prefs-api-heading"></html:h2>
+    </label>
+    <description data-l10n-id="openalex-ccf-prefs-api-desc"></description>
+    <hbox align="center" class="openalex-ccf-pref-row">
+      <label
+        control="openalex-ccf-api-key"
+        data-l10n-id="openalex-ccf-prefs-apikey-label"
+      />
+      <html:input
+        id="openalex-ccf-api-key"
+        type="password"
+        flex="1"
+        placeholder="Optional (https://openalex.org/settings/api)"
+        oninput="window.OpenAlexCCFPrefs &amp;&amp; window.OpenAlexCCFPrefs.onApiKeyInput()"
+      />
+      <button
+        id="openalex-ccf-toggle-key-btn"
+        data-l10n-id="openalex-ccf-prefs-show-btn"
+        oncommand="window.OpenAlexCCFPrefs &amp;&amp; window.OpenAlexCCFPrefs.toggleApiKeyVisibility()"
+      />
+      <button
+        id="openalex-ccf-test-btn"
+        data-l10n-id="openalex-ccf-prefs-test-btn"
+        oncommand="window.OpenAlexCCFPrefs &amp;&amp; window.OpenAlexCCFPrefs.testConnection()"
+      />
+    </hbox>
+    <html:div
+      id="openalex-ccf-connection-status"
+      class="openalex-ccf-status"
+    ></html:div>
+  </groupbox>
+
+  <groupbox>
+    <label>
+      <html:h2 data-l10n-id="openalex-ccf-prefs-behavior-heading"></html:h2>
+    </label>
+    <checkbox
+      id="openalex-ccf-auto-query"
+      preference="extensions.openalex-ccf.autoQueryOnAdd"
+      data-l10n-id="openalex-ccf-prefs-auto-query"
+    />
+    <checkbox
+      id="openalex-ccf-local-fallback"
+      preference="extensions.openalex-ccf.fallbackToLocalMetadata"
+      data-l10n-id="openalex-ccf-prefs-local-fallback"
+    />
+  </groupbox>
+
+  <groupbox>
+    <label>
+      <html:h2 data-l10n-id="openalex-ccf-prefs-data-heading"></html:h2>
+    </label>
+    <html:div
+      id="openalex-ccf-catalog-stats"
+      class="openalex-ccf-stats-line"
+    ></html:div>
+    <html:div
+      id="openalex-ccf-cache-stats"
+      class="openalex-ccf-stats-line"
+    ></html:div>
+    <hbox align="center" class="openalex-ccf-pref-row">
+      <button
+        id="openalex-ccf-refresh-stats-btn"
+        data-l10n-id="openalex-ccf-prefs-refresh-stats"
+        oncommand="window.OpenAlexCCFPrefs &amp;&amp; window.OpenAlexCCFPrefs.refreshStats()"
+      />
+      <button
+        id="openalex-ccf-clear-cache-btn"
+        data-l10n-id="openalex-ccf-prefs-clear-cache"
+        oncommand="window.OpenAlexCCFPrefs &amp;&amp; window.OpenAlexCCFPrefs.clearAllCache()"
+      />
+      <html:span
+        id="openalex-ccf-cache-status"
+        class="openalex-ccf-status"
+      ></html:span>
+    </hbox>
+  </groupbox>
+</vbox>
