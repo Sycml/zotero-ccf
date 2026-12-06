@@ -70,6 +70,11 @@
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
 }
 
+.openalex-ccf-abbr-text {
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
 .openalex-ccf-venue-diff {
   font-weight: 500;
 }

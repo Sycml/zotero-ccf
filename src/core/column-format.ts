@@ -34,6 +34,17 @@ export function getCcfColumnSortValue(record?: CachedVenueRecord): string {
   }
 }
 
+export function getCcfAbbrColumnValue(record?: CachedVenueRecord): string {
+  if (!record || record.source === "not-found" || record.ccfRank === "None") {
+    return "";
+  }
+  const abbr = (record.ccfAbbr || "").trim();
+  if (abbr) {
+    return abbr;
+  }
+  return (record.ccfName || "").trim();
+}
+
 export function getBadgeVariant(cellValue: string): CCFBadgeVariant {
   switch (cellValue) {
     case "CCF-A":
@@ -99,9 +110,13 @@ export function formatCcfTooltip(
         ? isZh
           ? "本地元数据来源"
           : "Local Metadata Venue"
-        : isZh
-          ? "OpenAlex 来源"
-          : "OpenAlex Venue";
+        : record.source === "arxiv-comment"
+          ? isZh
+            ? "arXiv 备注来源"
+            : "arXiv Comment Venue"
+          : isZh
+            ? "OpenAlex 来源"
+            : "OpenAlex Venue";
     lines.push(`${prefix}: ${record.venueName}`);
   }
 
@@ -114,6 +129,18 @@ export function formatCcfTooltip(
       ? MATCH_METHOD_LABELS_ZH[record.matchedBy] || record.matchedBy
       : MATCH_METHOD_LABELS_EN[record.matchedBy] || record.matchedBy;
     lines.push(isZh ? `匹配方式: ${methodLabel}` : `Matched by: ${methodLabel}`);
+  }
+
+  if (record.arxivComment) {
+    const commentPreview =
+      record.arxivComment.length > 160
+        ? `${record.arxivComment.slice(0, 157)}...`
+        : record.arxivComment;
+    lines.push(`arXiv Comments: ${commentPreview}`);
+  }
+
+  if (record.arxivJournalRef) {
+    lines.push(`arXiv Journal-ref: ${record.arxivJournalRef}`);
   }
 
   return lines.join("\n");
@@ -131,7 +158,11 @@ export function formatOpenAlexVenueCell(
   localVenue: string,
   locale = "zh-CN",
 ): { text: string; differs: boolean; tooltip: string } {
-  if (!record || record.source !== "openalex" || !record.venueName) {
+  if (
+    !record ||
+    (record.source !== "openalex" && record.source !== "arxiv-comment") ||
+    !record.venueName
+  ) {
     return { text: "", differs: false, tooltip: "" };
   }
   const isZh = locale.toLowerCase().startsWith("zh");
@@ -143,9 +174,27 @@ export function formatOpenAlexVenueCell(
     normOa !== normLocal;
 
   const text = differs ? `✦ ${record.venueName}` : record.venueName;
+  if (record.source === "arxiv-comment") {
+    const commentLine = record.arxivComment
+      ? `\n${isZh ? "原备注" : "Comment"}: ${record.arxivComment}`
+      : "";
+    const diffHint = differs
+      ? isZh
+        ? `\nZotero 当前来源: ${localVenue || "(空)"}\n提示: 可右键“将识别的期刊/会议写回文献字段”`
+        : `\nCurrent Zotero Venue: ${localVenue || "(empty)"}\nTip: Right-click to write back to item`
+      : "";
+    return {
+      text,
+      differs,
+      tooltip: `${
+        isZh ? "arXiv 备注来源" : "arXiv Comment Venue"
+      }: ${record.venueName}${commentLine}${diffHint}`,
+    };
+  }
+
   const tooltip = differs
     ? isZh
-      ? `OpenAlex 正式来源: ${record.venueName}\nZotero 当前来源: ${localVenue || "(空)"}\n提示: 可右键“将 OpenAlex 期刊写回文献字段”`
+      ? `OpenAlex 正式来源: ${record.venueName}\nZotero 当前来源: ${localVenue || "(空)"}\n提示: 可右键“将识别的期刊/会议写回文献字段”`
       : `OpenAlex Venue: ${record.venueName}\nCurrent Zotero Venue: ${localVenue || "(empty)"}\nTip: Right-click to write back to item`
     : record.venueName;
 

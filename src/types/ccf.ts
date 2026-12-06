@@ -51,6 +51,7 @@ export interface CCFMatchInput {
   rawVenueName?: string;
   abbr?: string;
   sourceType?: string;
+  isWorkshop?: boolean;
 }
 
 export interface CCFMatchResult {

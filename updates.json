@@ -12,6 +12,17 @@
               "strict_max_version": "11.*"
             }
           }
+        },
+        {
+          "version": "1.1.0",
+          "update_link": "https://github.com/Sycml/zotero-ccf/releases/download/v1.1.0/zotero-openalex-ccf-1.1.0.xpi",
+          "update_hash": "sha256:16da26372e4f2430158a7654e22a685d68c3bddbb6f9d5883cd7d636d539a795",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "8.0",
+              "strict_max_version": "11.*"
+            }
+          }
         }
       ]
     }

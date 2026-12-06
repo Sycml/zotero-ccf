@@ -129,4 +129,34 @@ describe("planVenueUpdate", () => {
       ).action,
     ).toBe("skip");
   });
+
+  it("converts preprint to conferencePaper when arxiv-comment provides a conference venue", () => {
+    const arxivConfRecord: CachedVenueRecord = {
+      schemaVersion: 1,
+      itemKey: "A9",
+      libraryID: 1,
+      updatedAt: 2000,
+      source: "arxiv-comment",
+      arxivId: "2601.00001",
+      arxivComment: "Accepted at CoRL 2026.",
+      venueName: "CoRL 2026",
+      venueType: "conference",
+      ccfRank: "None",
+    };
+
+    const plan = planVenueUpdate(
+      {
+        itemKey: "A9",
+        itemType: "preprint",
+      },
+      arxivConfRecord,
+    );
+
+    expect(plan.action).toBe("convert_and_update");
+    expect(plan.needsTypeConversion).toBe(true);
+    expect(plan.targetItemType).toBe("conferencePaper");
+    expect(plan.fieldsToSet).toEqual({
+      proceedingsTitle: "CoRL 2026",
+    });
+  });
 });

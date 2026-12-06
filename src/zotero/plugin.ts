@@ -1,5 +1,10 @@
 import ccfCatalogRaw from "../data/ccf-2026.json";
 import venueAliasesRaw from "../data/venue-aliases.json";
+import {
+  ArxivClient,
+  type ArxivMetadata,
+  parseArxivVenueFromMetadata,
+} from "../core/arxiv-client";
 import { CacheStore } from "../core/cache-store";
 import { CCFMatcher, normalizeIssn } from "../core/ccf-matcher";
 import {
@@ -8,6 +13,7 @@ import {
   OpenAlexClient,
   OpenAlexQuotaError,
 } from "../core/openalex-client";
+import { buildGoogleScholarUrl } from "../core/scholar-url";
 import {
   type ItemFieldSnapshot,
   planVenueUpdate,
@@ -18,6 +24,7 @@ import type {
   CachedVenueRecord,
   HttpResponse,
   ItemQueryInput,
+  OpenAlexVenueResult,
   RateLimitStatus,
 } from "../types/openalex";
 import { ColumnManager, PLUGIN_ID } from "./columns";
@@ -27,6 +34,7 @@ import { ZoteroStorageAdapter } from "./storage-adapter";
 
 const PREF_API_KEY = "extensions.openalex-ccf.apiKey";
 const PREF_LOCAL_FALLBACK = "extensions.openalex-ccf.fallbackToLocalMetadata";
+const PREF_ARXIV_COMMENTS = "extensions.openalex-ccf.fetchArxivComments";
 const STYLE_ELEMENT_ID = "openalex-ccf-style";
 const FTL_FILENAME = "openalex-ccf.ftl";
 
@@ -89,9 +97,11 @@ function extractQueryInput(item: Zotero.Item): ItemQueryInput {
   const doi = safeGetField(item, "DOI");
   const url = safeGetField(item, "url");
   const extra = safeGetField(item, "extra");
+  const archiveID = safeGetField(item, "archiveID");
   const title = safeGetField(item, "title");
   const year = parseYear(safeGetField(item, "date"));
-  const arxivId = extractArxivId({ doi, url, extra }) || undefined;
+  const arxivId =
+    extractArxivId({ doi, url, extra, archiveID }) || undefined;
 
   return {
     itemKey: item.key,
@@ -99,6 +109,7 @@ function extractQueryInput(item: Zotero.Item): ItemQueryInput {
     title: title || undefined,
     doi: normalizeDoi(doi) || undefined,
     arxivId,
+    archiveID: archiveID || undefined,
     year,
     firstAuthorLastName: extractFirstAuthorLastName(item),
     url: url || undefined,
@@ -119,7 +130,7 @@ function extractItemSnapshot(item: Zotero.Item): ItemFieldSnapshot {
 
 export class OpenAlexCCFPlugin {
   private id = PLUGIN_ID;
-  private version = "1.0.0";
+  private version = "1.1.0";
   private rootURI = "";
   private initialized = false;
   private prefPaneID: string | null = null;
@@ -128,6 +139,7 @@ export class OpenAlexCCFPlugin {
   private readonly matcher: CCFMatcher;
   private readonly cacheStore: CacheStore;
   private readonly client: OpenAlexClient;
+  private readonly arxivClient: ArxivClient;
   private readonly columnManager = new ColumnManager();
   private readonly menuController = new MenuController();
   private readonly notifier: AutoQueryNotifier;
@@ -142,6 +154,9 @@ export class OpenAlexCCFPlugin {
       fetcher: zoteroHttpFetcher,
       apiKey: "",
     });
+    this.arxivClient = new ArxivClient({
+      fetcher: zoteroHttpFetcher,
+    });
     this.notifier = new AutoQueryNotifier(async (items) => {
       await this.queryItems(items, { force: false, silent: true });
     });
@@ -154,7 +169,7 @@ export class OpenAlexCCFPlugin {
   }): Promise<void> {
     if (this.initialized) return;
     this.id = params.id || PLUGIN_ID;
-    this.version = params.version || "1.0.0";
+    this.version = params.version || "1.1.0";
     this.rootURI = params.rootURI;
     this.initialized = true;
 
@@ -181,6 +196,7 @@ export class OpenAlexCCFPlugin {
 
     this.menuController.register(this.rootURI, this.cacheStore, {
       queryItems: (items, opts) => this.queryItems(items, opts),
+      searchGoogleScholar: (items) => this.searchGoogleScholar(items),
       writeBackVenue: (items) => this.writeBackVenue(items),
       clearItemsCache: (items) => this.clearItemsCache(items),
     });
@@ -338,6 +354,9 @@ export class OpenAlexCCFPlugin {
     this.isQuerying = true;
     this.syncApiKeyFromPrefs();
     const useFallback = Boolean(Zotero.Prefs.get(PREF_LOCAL_FALLBACK, true));
+    const useArxivComments = Boolean(
+      Zotero.Prefs.get(PREF_ARXIV_COMMENTS, true),
+    );
 
     let pw: Zotero.ProgressWindow | null = null;
     let progressItem: InstanceType<Zotero.ProgressWindow["ItemProgress"]> | null =
@@ -357,26 +376,91 @@ export class OpenAlexCCFPlugin {
     const refreshedIds: number[] = [];
     let matchedCcfCount = 0;
     let openAlexFoundCount = 0;
+    let arxivCommentCount = 0;
     let fallbackCount = 0;
 
     try {
       const queryInputs = targets.map(extractQueryInput);
-      const oaResults = await this.client.queryItems(
-        queryInputs,
-        (completed, total) => {
-          if (progressItem) {
-            const pct = Math.max(10, Math.round((completed / total) * 90));
-            progressItem.setProgress(pct);
-            progressItem.setText(`正在检索 OpenAlex (${completed}/${total})...`);
-          }
-        },
+      const inputByKey = new Map<string, ItemQueryInput>(
+        queryInputs.map((q) => [q.itemKey, q]),
       );
 
+      let oaResults = new Map<string, OpenAlexVenueResult | null>();
+      let oaQuotaExceeded = false;
+      try {
+        oaResults = await this.client.queryItems(
+          queryInputs,
+          (completed, total) => {
+            if (progressItem) {
+              const pct = Math.max(10, Math.round((completed / total) * 80));
+              progressItem.setProgress(pct);
+              progressItem.setText(`正在检索 OpenAlex (${completed}/${total})...`);
+            }
+          },
+        );
+      } catch (oaErr) {
+        if (
+          oaErr instanceof OpenAlexQuotaError &&
+          useArxivComments &&
+          queryInputs.some((q) => Boolean(q.arxivId))
+        ) {
+          oaQuotaExceeded = true;
+        } else {
+          throw oaErr;
+        }
+      }
+
+      // Fetch arXiv Comments / Journal-ref for arXiv items whose OpenAlex result is absent or preprint-only
+      let arxivMetaMap = new Map<string, ArxivMetadata>();
+      if (useArxivComments) {
+        const arxivIdsToFetch: string[] = [];
+        for (const item of targets) {
+          const q = inputByKey.get(item.key);
+          const oaVenue = oaResults.get(item.key) || null;
+          const isUnpublishedInOa =
+            !oaVenue ||
+            oaVenue.isPreprintOnly ||
+            oaVenue.venueType === "repository" ||
+            !oaVenue.venueName;
+          if (q?.arxivId && isUnpublishedInOa) {
+            arxivIdsToFetch.push(q.arxivId);
+          }
+        }
+
+        if (arxivIdsToFetch.length > 0) {
+          if (progressItem) {
+            progressItem.setProgress(85);
+            progressItem.setText(
+              `正在读取 ${arxivIdsToFetch.length} 篇 arXiv 备注信息...`,
+            );
+          }
+          try {
+            arxivMetaMap =
+              await this.arxivClient.fetchByArxivIds(arxivIdsToFetch);
+          } catch (arxivErr) {
+            Zotero.logError(arxivErr);
+          }
+        }
+      }
+
       for (const item of targets) {
+        const q = inputByKey.get(item.key);
+        const arxivId = q?.arxivId;
+        const arxivMeta = arxivId ? arxivMetaMap.get(arxivId) : undefined;
+        const parsedArxiv = arxivMeta
+          ? parseArxivVenueFromMetadata(arxivMeta)
+          : null;
         const oaVenue = oaResults.get(item.key) || null;
+        const oaHasPublishedVenue = Boolean(
+          oaVenue &&
+            (oaVenue.venueName || oaVenue.issns.length > 0) &&
+            !oaVenue.isPreprintOnly &&
+            oaVenue.venueType !== "repository",
+        );
+
         let record: CachedVenueRecord;
 
-        if (oaVenue && (oaVenue.venueName || oaVenue.issns.length > 0)) {
+        if (oaHasPublishedVenue && oaVenue) {
           openAlexFoundCount++;
           const match = this.matcher.match({
             issns: oaVenue.issns,
@@ -394,6 +478,9 @@ export class OpenAlexCCFPlugin {
               updatedAt: Date.now(),
               source: "openalex",
               openalexWorkId: oaVenue.workId,
+              arxivId,
+              arxivComment: arxivMeta?.comment,
+              arxivJournalRef: arxivMeta?.journalRef,
               venueName: oaVenue.venueName,
               rawVenueName: oaVenue.rawVenueName,
               venueType: oaVenue.venueType,
@@ -416,6 +503,9 @@ export class OpenAlexCCFPlugin {
               updatedAt: Date.now(),
               source: "openalex",
               openalexWorkId: oaVenue.workId,
+              arxivId,
+              arxivComment: arxivMeta?.comment,
+              arxivJournalRef: arxivMeta?.journalRef,
               venueName: oaVenue.venueName,
               rawVenueName: oaVenue.rawVenueName,
               venueType: oaVenue.venueType,
@@ -425,12 +515,90 @@ export class OpenAlexCCFPlugin {
               ccfRank: "None",
             };
           }
+        } else if (parsedArxiv) {
+          arxivCommentCount++;
+          const match = this.matcher.match({
+            venueName: parsedArxiv.venueName,
+            rawVenueName: parsedArxiv.rawText,
+            sourceType: parsedArxiv.venueType,
+            isWorkshop: parsedArxiv.isWorkshop,
+          });
+
+          if (match.rank !== "None" && match.entry) {
+            matchedCcfCount++;
+          }
+
+          record = {
+            schemaVersion: 1,
+            itemKey: item.key,
+            libraryID: item.libraryID,
+            updatedAt: Date.now(),
+            source: "arxiv-comment",
+            openalexWorkId: oaVenue?.workId,
+            arxivId,
+            arxivComment: arxivMeta?.comment,
+            arxivJournalRef: arxivMeta?.journalRef,
+            isWorkshop: parsedArxiv.isWorkshop,
+            venueName: parsedArxiv.venueName,
+            rawVenueName: parsedArxiv.rawText,
+            venueType: parsedArxiv.venueType,
+            isPublishedVersion: false,
+            ccfRank: match.rank,
+            ccfAbbr: match.entry?.abbr,
+            ccfName: match.entry?.name,
+            ccfType: match.entry?.type,
+            ccfCategoryZh: match.entry?.categoryZh,
+            ccfCategoryEn: match.entry?.categoryEn,
+            matchedBy: match.matchedBy,
+          };
+        } else if (oaVenue && (oaVenue.venueName || oaVenue.issns.length > 0)) {
+          openAlexFoundCount++;
+          const match = this.matcher.match({
+            issns: oaVenue.issns,
+            venueName: oaVenue.venueName,
+            rawVenueName: oaVenue.rawVenueName,
+            sourceType: oaVenue.venueType,
+          });
+          if (match.rank !== "None" && match.entry) {
+            matchedCcfCount++;
+          }
+          record = {
+            schemaVersion: 1,
+            itemKey: item.key,
+            libraryID: item.libraryID,
+            updatedAt: Date.now(),
+            source: "openalex",
+            openalexWorkId: oaVenue.workId,
+            arxivId,
+            arxivComment: arxivMeta?.comment,
+            arxivJournalRef: arxivMeta?.journalRef,
+            venueName: oaVenue.venueName,
+            rawVenueName: oaVenue.rawVenueName,
+            venueType: oaVenue.venueType,
+            issnL: oaVenue.issnL,
+            issns: oaVenue.issns,
+            isPublishedVersion: oaVenue.isPublishedVersion,
+            ccfRank: match.rank,
+            ccfAbbr: match.entry?.abbr,
+            ccfName: match.entry?.name,
+            ccfType: match.entry?.type,
+            ccfCategoryZh: match.entry?.categoryZh,
+            ccfCategoryEn: match.entry?.categoryEn,
+            matchedBy: match.matchedBy,
+          };
+        } else if (oaQuotaExceeded) {
+          continue;
         } else if (useFallback) {
           const localRec = this.matchLocalItem(item);
           if (localRec) {
             fallbackCount++;
             matchedCcfCount++;
-            record = localRec;
+            record = {
+              ...localRec,
+              arxivId,
+              arxivComment: arxivMeta?.comment,
+              arxivJournalRef: arxivMeta?.journalRef,
+            };
           } else {
             record = {
               schemaVersion: 1,
@@ -438,6 +606,9 @@ export class OpenAlexCCFPlugin {
               libraryID: item.libraryID,
               updatedAt: Date.now(),
               source: "not-found",
+              arxivId,
+              arxivComment: arxivMeta?.comment,
+              arxivJournalRef: arxivMeta?.journalRef,
               ccfRank: "None",
             };
           }
@@ -448,6 +619,9 @@ export class OpenAlexCCFPlugin {
             libraryID: item.libraryID,
             updatedAt: Date.now(),
             source: "not-found",
+            arxivId,
+            arxivComment: arxivMeta?.comment,
+            arxivJournalRef: arxivMeta?.journalRef,
             ccfRank: "None",
           };
         }
@@ -462,17 +636,36 @@ export class OpenAlexCCFPlugin {
       }
 
       if (pw && progressItem) {
-        progressItem.setProgress(100);
-        const summaryParts = [
-          `完成 ${targets.length} 篇`,
-          `命中 CCF ${matchedCcfCount} 篇`,
-          `OpenAlex 来源 ${openAlexFoundCount} 篇`,
-        ];
-        if (fallbackCount > 0) {
-          summaryParts.push(`本地回退 ${fallbackCount} 篇`);
+        if (oaQuotaExceeded) {
+          if (arxivCommentCount > 0) {
+            progressItem.setProgress(100);
+            progressItem.setText(
+              `arXiv 备注识别 ${arxivCommentCount} 篇（命中 CCF ${matchedCcfCount} 篇）；OpenAlex 今日免费额度已耗尽，请配置免费 API Key。`,
+            );
+            pw.startCloseTimer(6500);
+          } else {
+            progressItem.setError();
+            progressItem.setText(
+              "OpenAlex 今日免费额度已耗尽，请在设置中配置免费 API Key。",
+            );
+            pw.startCloseTimer(7000);
+          }
+        } else {
+          progressItem.setProgress(100);
+          const summaryParts = [
+            `完成 ${targets.length} 篇`,
+            `命中 CCF ${matchedCcfCount} 篇`,
+            `OpenAlex 来源 ${openAlexFoundCount} 篇`,
+          ];
+          if (arxivCommentCount > 0) {
+            summaryParts.push(`arXiv 备注 ${arxivCommentCount} 篇`);
+          }
+          if (fallbackCount > 0) {
+            summaryParts.push(`本地回退 ${fallbackCount} 篇`);
+          }
+          progressItem.setText(summaryParts.join(" · "));
+          pw.startCloseTimer(4500);
         }
-        progressItem.setText(summaryParts.join(" · "));
-        pw.startCloseTimer(4500);
       }
     } catch (err) {
       Zotero.logError(err);
@@ -491,6 +684,41 @@ export class OpenAlexCCFPlugin {
       }
     } finally {
       this.isQuerying = false;
+    }
+  }
+
+  searchGoogleScholar(items: Zotero.Item[]): void {
+    const regularItems = items.filter((item) => item && item.isRegularItem());
+    const urls: string[] = [];
+    for (const item of regularItems) {
+      const url = buildGoogleScholarUrl({
+        title: safeGetField(item, "title"),
+        doi: safeGetField(item, "DOI"),
+        firstAuthorLastName: extractFirstAuthorLastName(item),
+      });
+      if (url) urls.push(url);
+    }
+
+    if (urls.length === 0) {
+      const pw = new Zotero.ProgressWindow({ closeOnClick: true });
+      pw.changeHeadline("Google Scholar 搜索");
+      pw.addDescription("所选文献缺少标题或 DOI，无法构建 Google Scholar 搜索。");
+      pw.show();
+      pw.startCloseTimer(3500);
+      return;
+    }
+
+    if (urls.length > 5) {
+      const confirmed = Services.prompt.confirm(
+        Zotero.getMainWindow(),
+        "Google Scholar 搜索确认",
+        `即将在默认浏览器中打开 ${urls.length} 个 Google Scholar 搜索页面，是否继续？`,
+      );
+      if (!confirmed) return;
+    }
+
+    for (const url of urls) {
+      Zotero.launchURL(url);
     }
   }
 
@@ -513,7 +741,7 @@ export class OpenAlexCCFPlugin {
       allowPreprintConversion = Services.prompt.confirm(
         Zotero.getMainWindow(),
         "OpenAlex CCF 写回确认",
-        `选中的文献中有 ${preprintConversions.length} 篇当前为“预印本 (Preprint)”，但 OpenAlex 已查到正式发表期刊/会议。\n是否将其条目类型转换为正式期刊/会议论文并写入来源字段？（原有标题、作者、笔记和附件将完整保留）`,
+        `选中的文献中有 ${preprintConversions.length} 篇当前为“预印本 (Preprint)”，已从 OpenAlex 或 arXiv 备注识别到正式发表期刊/会议。\n是否将其条目类型转换为正式期刊/会议论文并写入来源字段？（原有标题、作者、笔记和附件将完整保留）`,
       );
     }
 

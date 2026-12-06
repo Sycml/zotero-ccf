@@ -3,6 +3,7 @@ import {
   formatCcfTooltip,
   formatOpenAlexVenueCell,
   getBadgeVariant,
+  getCcfAbbrColumnValue,
   getCcfColumnSortValue,
 } from "../src/core/column-format";
 import type { CachedVenueRecord } from "../src/types/openalex";
@@ -62,7 +63,7 @@ describe("column-format", () => {
     const diff = formatOpenAlexVenueCell(recordA, "arXiv", "zh-CN");
     expect(diff.differs).toBe(true);
     expect(diff.text.startsWith("✦ ")).toBe(true);
-    expect(diff.tooltip).toContain("将 OpenAlex 期刊写回文献字段");
+    expect(diff.tooltip).toContain("将识别的期刊/会议写回文献字段");
 
     const same = formatOpenAlexVenueCell(
       recordA,
@@ -71,5 +72,61 @@ describe("column-format", () => {
     );
     expect(same.differs).toBe(false);
     expect(same.text).toBe(recordA.venueName);
+  });
+
+  it("formats arxiv-comment venues with ✦ prefix and raw comment/journal-ref tooltips", () => {
+    const arxivRecord: CachedVenueRecord = {
+      schemaVersion: 1,
+      itemKey: "X9",
+      libraryID: 1,
+      updatedAt: 2000,
+      source: "arxiv-comment",
+      arxivId: "2601.00001",
+      arxivComment: "Accepted at CoRL 2026.",
+      arxivJournalRef: "CoRL 2026",
+      venueName: "CoRL 2026",
+      venueType: "conference",
+      ccfRank: "None",
+    };
+
+    const cell = formatOpenAlexVenueCell(arxivRecord, "arXiv", "zh-CN");
+    expect(cell.differs).toBe(true);
+    expect(cell.text).toBe("✦ CoRL 2026");
+    expect(cell.tooltip).toContain("arXiv 备注来源: CoRL 2026");
+    expect(cell.tooltip).toContain("原备注: Accepted at CoRL 2026.");
+    expect(cell.tooltip).toContain("将识别的期刊/会议写回文献字段");
+
+    const tipEn = formatCcfTooltip(arxivRecord, "en-US");
+    expect(tipEn).toContain("arXiv Comment Venue: CoRL 2026");
+    expect(tipEn).toContain("arXiv Comments: Accepted at CoRL 2026.");
+    expect(tipEn).toContain("arXiv Journal-ref: CoRL 2026");
+  });
+
+  it("formats CCF abbreviation column with catalog name fallback and empty non-CCF values", () => {
+    expect(getCcfAbbrColumnValue(recordA)).toBe("TPAMI");
+    expect(
+      getCcfAbbrColumnValue({
+        ...recordA,
+        ccfRank: "B",
+        ccfAbbr: "",
+        ccfName: "World Wide Web",
+      }),
+    ).toBe("World Wide Web");
+    expect(
+      getCcfAbbrColumnValue({
+        ...recordA,
+        ccfRank: "None",
+        ccfAbbr: undefined,
+        ccfName: undefined,
+      }),
+    ).toBe("");
+    expect(
+      getCcfAbbrColumnValue({
+        ...recordA,
+        source: "not-found",
+        ccfRank: "None",
+      }),
+    ).toBe("");
+    expect(getCcfAbbrColumnValue(undefined)).toBe("");
   });
 });

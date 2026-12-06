@@ -34,6 +34,7 @@ async function main() {
     `
     export { OpenAlexClient } from ${JSON.stringify(path.join(ROOT_DIR, "src/core/openalex-client.ts"))};
     export { CCFMatcher } from ${JSON.stringify(path.join(ROOT_DIR, "src/core/ccf-matcher.ts"))};
+    export { ArxivClient, parseArxivVenueFromMetadata } from ${JSON.stringify(path.join(ROOT_DIR, "src/core/arxiv-client.ts"))};
     `,
     "utf8",
   );
@@ -47,7 +48,8 @@ async function main() {
     logLevel: "silent",
   });
 
-  const { OpenAlexClient, CCFMatcher } = await import(pathToFileURL(outMjs).href);
+  const { OpenAlexClient, CCFMatcher, ArxivClient, parseArxivVenueFromMetadata } =
+    await import(pathToFileURL(outMjs).href);
   const ccfCatalog = JSON.parse(
     await fs.readFile(path.join(ROOT_DIR, "src/data/ccf-2026.json"), "utf8"),
   );
@@ -59,6 +61,9 @@ async function main() {
   const client = new OpenAlexClient({
     fetcher: nodeFetcher,
     apiKey: process.env.OPENALEX_API_KEY || "",
+  });
+  const arxivClient = new ArxivClient({
+    fetcher: nodeFetcher,
   });
 
   const testCases = [
@@ -114,11 +119,34 @@ async function main() {
     if (!ok) failures++;
   }
 
+  console.log("Running live arXiv Atom comment extraction smoke test...");
+  const arxivMetaMap = await arxivClient.fetchByArxivIds(["2405.14458"]);
+  const arxivMeta = arxivMetaMap.get("2405.14458");
+  const parsedVenue = arxivMeta ? parseArxivVenueFromMetadata(arxivMeta) : null;
+  if (!arxivMeta || !parsedVenue) {
+    console.error(
+      `FAIL [arXiv 2405.14458]: could not fetch/parse comment (meta=${JSON.stringify(arxivMeta)})`,
+    );
+    failures++;
+  } else {
+    const arxivMatch = matcher.match({
+      venueName: parsedVenue.venueName,
+      sourceType: parsedVenue.venueType,
+      isWorkshop: parsedVenue.isWorkshop,
+    });
+    const ok =
+      arxivMatch.rank === "A" && arxivMatch.entry?.abbr === "NeurIPS";
+    console.log(
+      `${ok ? "PASS" : "FAIL"} [arXiv 2405.14458] -> comment="${arxivMeta.comment}" -> parsed="${parsedVenue.venueName}" -> CCF=${arxivMatch.rank} (${arxivMatch.entry?.abbr || "-"})`,
+    );
+    if (!ok) failures++;
+  }
+
   await fs.rm(tmpDir, { recursive: true, force: true });
   if (failures > 0) {
     process.exit(1);
   }
-  console.log("All live OpenAlex smoke tests passed!");
+  console.log("All live OpenAlex & arXiv smoke tests passed!");
 }
 
 main().catch((err) => {

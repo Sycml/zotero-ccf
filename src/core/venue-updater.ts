@@ -24,7 +24,7 @@ export function planVenueUpdate(
 ): VenueUpdatePlan {
   if (
     !record ||
-    record.source !== "openalex" ||
+    (record.source !== "openalex" && record.source !== "arxiv-comment") ||
     !record.venueName ||
     record.venueType === "repository"
   ) {

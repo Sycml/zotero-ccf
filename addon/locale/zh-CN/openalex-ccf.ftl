@@ -1,14 +1,17 @@
 openalex-ccf-col-rank = CCF 评级
-openalex-ccf-col-venue = OpenAlex 来源
+openalex-ccf-col-abbr = CCF 简称
+openalex-ccf-col-venue = 发表来源
 
 openalex-ccf-menu-root =
   .label = OpenAlex CCF 评级
 openalex-ccf-menu-query =
-  .label = 获取 CCF 评级（OpenAlex）
+  .label = 获取 CCF 评级（OpenAlex / arXiv）
 openalex-ccf-menu-force-query =
-  .label = 强制重新查询 OpenAlex
+  .label = 强制重新查询 OpenAlex / arXiv
+openalex-ccf-menu-google-scholar =
+  .label = 在 Google Scholar 中搜索
 openalex-ccf-menu-writeback =
-  .label = 将 OpenAlex 期刊写回文献字段
+  .label = 将识别的期刊/会议写回文献字段
 openalex-ccf-menu-clear-cache =
   .label = 清除所选文献 CCF 缓存
 
@@ -22,6 +25,8 @@ openalex-ccf-prefs-test-btn =
 openalex-ccf-prefs-behavior-heading = 自动化与匹配策略
 openalex-ccf-prefs-auto-query =
   .label = 新增文献时自动通过 OpenAlex 查询 CCF 评级
+openalex-ccf-prefs-arxiv-comments =
+  .label = 对 arXiv 文献自动提取网页 Comments / Journal-ref 中的录用会议与期刊信息
 openalex-ccf-prefs-local-fallback =
   .label = OpenAlex 未命中时尝试使用文献本地期刊字段匹配 CCF
 openalex-ccf-prefs-data-heading = 内置目录与本地缓存

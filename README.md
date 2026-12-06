@@ -7,14 +7,16 @@
 - **内置 CCF 2026（第七版）完整目录**：收录全部 10 个学科领域共 **681 项**期刊与会议（295 本期刊 + 386 个会议），其中 246 本期刊预置严格校验的 ISSN / ISSN-L 索引。
 - **OpenAlex 智能来源识别**：
   - 单条 DOI 查询走 OpenAlex Singleton 接口（2026 计费模型下成本为 `$0`）；多篇文献自动按 50 篇一批合并查询。
-  - **arXiv 预印本转正追踪**：优先提取正式期刊/会议出版位置，若条目仅为预印本则自动检索对应已录用的正式刊物。
+  - **arXiv 预印本转正追踪与 Comments 提取**：优先提取 OpenAlex 正式期刊/会议出版位置；若 OpenAlex 仍显示预印本或未收录，自动调用 arXiv 官方 API 解析网页 `Comments` / `Journal-ref` 中的录用声明（如 `Accepted at CoRL 2026.`、`NeurIPS 2024 Camera-ready Version`）。
   - 无 DOI 文献支持标题相似度 + 年份/首作者交叉兜底检索。
+- **Google Scholar 一键直达搜索**：在文献右键菜单提供「在 Google Scholar 中搜索」，自动基于文献标题/DOI 在默认浏览器打开 Google Scholar 检索结果，方便核对最新录用信息与引用。
 - **文献列表自定义列与排序**：
-  - **`CCF 评级`** 列：以红 / 橙 / 蓝 / 灰胶囊徽章展示 `CCF-A` / `CCF-B` / `CCF-C` / `非CCF`（自适应亮色与暗黑模式），支持按 `A → B → C → 非CCF` 排序；鼠标悬停可查看 CCF 学科分类、OpenAlex 来源全称、ISSN-L 与匹配方式。
-  - **`OpenAlex 来源`** 列（可选开启）：展示 OpenAlex 检索到的正式刊名，若与本地文献字段不同则以 `✦ ` 标记提示。
+  - **`CCF 评级`** 列：以红 / 橙 / 蓝 / 灰胶囊徽章展示 `CCF-A` / `CCF-B` / `CCF-C` / `非CCF`（自适应亮色与暗黑模式），支持按 `A → B → C → 非CCF` 排序；鼠标悬停可查看 CCF 学科分类、发表来源全称、arXiv Comments 原文与匹配方式。
+  - **`CCF 简称`** 列：展示匹配到的 CCF 2026 标准期刊/会议简称（如 `TPAMI`、`CVPR`、`NeurIPS`；若该 CCF 刊物无官方简称则显示 CCF 目录名），支持按简称排序与悬停查看完整详情。
+  - **`发表来源`** 列（可选开启）：展示 OpenAlex 或 arXiv 备注识别到的期刊/会议名，若与本地文献字段不同则以 `✦ ` 标记提示。
 - **不污染原库 + 一键安全写回**：
   - 查询结果默认保存在独立本地缓存（`<Zotero数据目录>/openalex-ccf/cache.json`），不改动 Zotero 原始字段。
-  - 右键子菜单 **`OpenAlex CCF 评级`** 支持手动/强制重新查询、清除缓存，以及**「将 OpenAlex 期刊写回文献字段」**（支持 `journalArticle`、`conferencePaper`，并在弹窗确认后将 `preprint` 安全转为正式条目类型）。
+  - 右键子菜单 **`OpenAlex CCF 评级`** 支持手动/强制重新查询、Google Scholar 搜索、清除缓存，以及**「将识别的期刊/会议写回文献字段」**（支持 `journalArticle`、`conferencePaper`，并在弹窗确认后将 `preprint` 安全转为正式条目类型）。
 - **新增文献自动查询 & API Key 管理**：
   - 支持在设置面板配置免费 OpenAlex API Key（[openalex.org/settings/api](https://openalex.org/settings/api)）、一键测试连接与查看当日剩余额度，以及开关「新增文献自动查询」和「本地元数据回退匹配」。
 

@@ -173,13 +173,18 @@ function mapSourceType(sourceType?: string | null): CCFVenueType | undefined {
 function pickBestEntry(
   entries: CCFEntry[] | undefined,
   preferredType?: CCFVenueType,
+  isWorkshop = false,
 ): CCFEntry | undefined {
   if (!entries || entries.length === 0) return undefined;
+  const filtered = isWorkshop
+    ? entries.filter((e) => /\bworkshop\b/i.test(e.name))
+    : entries;
+  if (filtered.length === 0) return undefined;
   if (preferredType) {
-    const typed = entries.find((e) => e.type === preferredType);
+    const typed = filtered.find((e) => e.type === preferredType);
     if (typed) return typed;
   }
-  return entries[0];
+  return filtered[0];
 }
 
 export class CCFMatcher {
@@ -288,6 +293,10 @@ export class CCFMatcher {
 
   match(input: CCFMatchInput): CCFMatchResult {
     const preferredType = mapSourceType(input.sourceType);
+    const isWorkshop =
+      Boolean(input.isWorkshop) ||
+      /\bworkshop\b/i.test(input.venueName || "") ||
+      /\bworkshop\b/i.test(input.rawVenueName || "");
 
     // L1: ISSN exact match (highest confidence)
     for (const rawIssn of input.issns || []) {
@@ -317,6 +326,7 @@ export class CCFMatcher {
         const entry = pickBestEntry(
           this.exactNameIndex.get(norm),
           preferredType,
+          isWorkshop,
         );
         if (entry) {
           return {
@@ -337,6 +347,7 @@ export class CCFMatcher {
           const aliasHit = pickBestEntry(
             this.aliasIndex.get(norm),
             preferredType,
+            isWorkshop,
           );
           if (aliasHit) {
             return {
@@ -356,6 +367,7 @@ export class CCFMatcher {
           const aliasStrippedHit = pickBestEntry(
             this.aliasIndex.get(sponsorStripped),
             preferredType,
+            isWorkshop,
           );
           if (aliasStrippedHit) {
             return {
@@ -368,18 +380,25 @@ export class CCFMatcher {
 
           const strippedEntries = this.sponsorStrippedIndex.get(sponsorStripped);
           if (strippedEntries && strippedEntries.length === 1) {
-            return {
-              rank: strippedEntries[0].rank,
-              entry: strippedEntries[0],
-              matchedBy: "exact_name",
-              confidence: "medium",
-            };
+            const picked = pickBestEntry(
+              strippedEntries,
+              preferredType,
+              isWorkshop,
+            );
+            if (picked) {
+              return {
+                rank: picked.rank,
+                entry: picked,
+                matchedBy: "exact_name",
+                confidence: "medium",
+              };
+            }
           }
         }
       }
     }
 
-    // L4: Parenthetical or explicit abbreviation match (with short-abbr guard)
+    // L4: Parenthetical, year-suffixed, or explicit abbreviation match (with short-abbr guard)
     const abbrCandidates: Array<{ abbr: string; fromExplicit: boolean }> = [];
     if (input.abbr && input.abbr.trim()) {
       abbrCandidates.push({ abbr: input.abbr.trim(), fromExplicit: true });
@@ -389,15 +408,35 @@ export class CCFMatcher {
         abbrCandidates.push({ abbr, fromExplicit: false });
       }
     }
-    // Also support standalone short venue strings like "NeurIPS" or "CVPR"
+    // Support standalone short or year-suffixed venue strings like "NeurIPS", "CVPR 2026", "IEEE S&P 2026"
     for (const raw of [input.venueName, input.rawVenueName]) {
       const trimmed = raw?.trim() || "";
-      if (
-        trimmed.length >= 3 &&
-        trimmed.length <= 16 &&
-        /^[A-Za-z0-9&+\-]+$/.test(trimmed)
-      ) {
-        abbrCandidates.push({ abbr: trimmed, fromExplicit: false });
+      if (!trimmed) continue;
+
+      const yearStripped = trimmed
+        .replace(/^(?:19|20)\d{2}\s+/, "")
+        .replace(/(?:\s+|['’\-/]+)(?:(?:19|20)\d{2}|\d{2})$/, "")
+        .trim();
+
+      for (const cand of [trimmed, yearStripped]) {
+        if (
+          cand.length >= 3 &&
+          cand.length <= 20 &&
+          /^[A-Za-z0-9&+\-\s]+$/.test(cand)
+        ) {
+          abbrCandidates.push({ abbr: cand, fromExplicit: false });
+        }
+        const withoutSponsor = cand
+          .replace(/^(?:IEEE\/CVF|IEEE\/ACM|ACM\/IEEE|IEEE|ACM|USENIX)\s+/i, "")
+          .trim();
+        if (
+          withoutSponsor !== cand &&
+          withoutSponsor.length >= 3 &&
+          withoutSponsor.length <= 16 &&
+          /^[A-Za-z0-9&+\-\s]+$/.test(withoutSponsor)
+        ) {
+          abbrCandidates.push({ abbr: withoutSponsor, fromExplicit: false });
+        }
       }
     }
 
@@ -408,7 +447,7 @@ export class CCFMatcher {
       if (upper.length < 2) continue;
       const hits = this.abbrIndex.get(upper);
       if (!hits || hits.length === 0) continue;
-      const entry = pickBestEntry(hits, preferredType);
+      const entry = pickBestEntry(hits, preferredType, isWorkshop);
       if (entry) {
         return {
           rank: entry.rank,

@@ -12,6 +12,7 @@ declare namespace Zotero {
   function getActiveZoteroPane(): ZoteroPane;
   function setTimeout(fn: () => void, ms: number): number;
   function clearTimeout(id: number): void;
+  function launchURL(url: string): void;
 
   interface ZoteroPane {
     getSelectedItems(asIDs?: boolean): Item[];

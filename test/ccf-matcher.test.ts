@@ -123,5 +123,27 @@ describe("CCFMatcher", () => {
     expect(matcher.match({ venueName: "arXiv" }).rank).toBe("None");
     expect(matcher.match({ venueName: "Nature" }).rank).toBe("None");
     expect(matcher.match({ venueName: "PLOS ONE" }).rank).toBe("None");
+    expect(matcher.match({ venueName: "CoRL 2026" }).rank).toBe("None");
+  });
+
+  it("matches year-suffixed conference abbreviations and blocks workshops", () => {
+    const cvpr2026 = matcher.match({ venueName: "CVPR 2026" });
+    expect(cvpr2026.rank).toBe("A");
+    expect(cvpr2026.entry?.abbr).toBe("CVPR");
+
+    const neurips2024 = matcher.match({ venueName: "NeurIPS 2024" });
+    expect(neurips2024.rank).toBe("A");
+    expect(neurips2024.entry?.abbr).toBe("NeurIPS");
+
+    const workshopExplicit = matcher.match({
+      venueName: "CVPR 2026 Workshop on Embodied AI",
+      isWorkshop: true,
+    });
+    expect(workshopExplicit.rank).toBe("None");
+
+    const workshopImplicit = matcher.match({
+      venueName: "NeurIPS 2025 Workshop on Agents",
+    });
+    expect(workshopImplicit.rank).toBe("None");
   });
 });

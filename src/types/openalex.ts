@@ -69,8 +69,12 @@ export interface CachedVenueRecord {
   itemKey: string;
   libraryID: number;
   updatedAt: number;
-  source: "openalex" | "local-fallback" | "not-found";
+  source: "openalex" | "arxiv-comment" | "local-fallback" | "not-found";
   openalexWorkId?: string;
+  arxivId?: string;
+  arxivComment?: string;
+  arxivJournalRef?: string;
+  isWorkshop?: boolean;
   venueName?: string;
   rawVenueName?: string;
   venueType?: VenueCategoryType;
@@ -106,6 +110,7 @@ export interface ItemQueryInput {
   title?: string;
   doi?: string;
   arxivId?: string;
+  archiveID?: string;
   year?: number;
   firstAuthorLastName?: string;
   url?: string;

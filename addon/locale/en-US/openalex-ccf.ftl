@@ -1,14 +1,17 @@
 openalex-ccf-col-rank = CCF Rank
-openalex-ccf-col-venue = OpenAlex Venue
+openalex-ccf-col-abbr = CCF Abbr
+openalex-ccf-col-venue = Published Venue
 
 openalex-ccf-menu-root =
   .label = OpenAlex CCF Rank
 openalex-ccf-menu-query =
-  .label = Fetch CCF Rank (OpenAlex)
+  .label = Fetch CCF Rank (OpenAlex / arXiv)
 openalex-ccf-menu-force-query =
-  .label = Force Re-query OpenAlex
+  .label = Force Re-query OpenAlex / arXiv
+openalex-ccf-menu-google-scholar =
+  .label = Search in Google Scholar
 openalex-ccf-menu-writeback =
-  .label = Write OpenAlex Venue Back to Item
+  .label = Write Detected Venue Back to Item
 openalex-ccf-menu-clear-cache =
   .label = Clear Cached CCF Data
 
@@ -22,6 +25,8 @@ openalex-ccf-prefs-test-btn =
 openalex-ccf-prefs-behavior-heading = Automation & Matching
 openalex-ccf-prefs-auto-query =
   .label = Automatically query OpenAlex when new items are added
+openalex-ccf-prefs-arxiv-comments =
+  .label = Extract accepted venue from arXiv Comments / Journal-ref when unpublished in OpenAlex
 openalex-ccf-prefs-local-fallback =
   .label = Fallback to local Zotero venue metadata if OpenAlex finds no match
 openalex-ccf-prefs-data-heading = Built-in Catalog & Local Cache

@@ -54,26 +54,36 @@ export function extractArxivId(input: {
   doi?: string;
   url?: string;
   extra?: string;
+  archiveID?: string;
 }): string | null {
   const doi = normalizeDoi(input.doi);
   if (doi) {
-    const arxivDoiMatch = doi.match(/^10\.48550\/arxiv\.([a-z\-]+\/\d{7}|\d{4}\.\d{4,5})(v\d+)?$/i);
+    const arxivDoiMatch = doi.match(
+      /^10\.48550\/arxiv\.([a-z\-]+\/\d{7}|\d{4}\.\d{4,5})(v\d+)?$/i,
+    );
     if (arxivDoiMatch) {
-      return arxivDoiMatch[1];
+      return arxivDoiMatch[1].toLowerCase();
     }
   }
 
-  for (const field of [input.url, input.extra]) {
+  for (const field of [input.archiveID, input.url, input.extra]) {
     if (!field) continue;
     const urlMatch = field.match(
       /arxiv\.org\/(?:abs|pdf|html)\/([a-z\-]+\/\d{7}|\d{4}\.\d{4,5})(?:v\d+)?/i,
     );
-    if (urlMatch) return urlMatch[1];
+    if (urlMatch) return urlMatch[1].toLowerCase();
 
     const extraMatch = field.match(
       /\barxiv:\s*([a-z\-]+\/\d{7}|\d{4}\.\d{4,5})(?:v\d+)?/i,
     );
-    if (extraMatch) return extraMatch[1];
+    if (extraMatch) return extraMatch[1].toLowerCase();
+  }
+
+  if (input.archiveID) {
+    const bareMatch = input.archiveID
+      .trim()
+      .match(/^([a-z\-]+\/\d{7}|\d{4}\.\d{4,5})(?:v\d+)?$/i);
+    if (bareMatch) return bareMatch[1].toLowerCase();
   }
 
   return null;
@@ -542,7 +552,12 @@ export class OpenAlexClient {
       const explicitDoi = normalizeDoi(item.doi);
       const arxivId =
         item.arxivId ||
-        extractArxivId({ doi: item.doi, url: item.url, extra: item.extra });
+        extractArxivId({
+          doi: item.doi,
+          url: item.url,
+          extra: item.extra,
+          archiveID: item.archiveID,
+        });
       const effectiveDoi =
         explicitDoi || (arxivId ? `10.48550/arxiv.${arxivId.toLowerCase()}` : null);
       if (effectiveDoi) {

@@ -3,6 +3,7 @@ import { PLUGIN_ID } from "./columns";
 
 export interface MenuPluginCallbacks {
   queryItems(items: Zotero.Item[], options: { force: boolean }): Promise<void>;
+  searchGoogleScholar(items: Zotero.Item[]): void;
   writeBackVenue(items: Zotero.Item[]): Promise<void>;
   clearItemsCache(items: Zotero.Item[]): Promise<void>;
 }
@@ -13,6 +14,17 @@ function resolveRegularItems(context: Zotero.MenuContext): Zotero.Item[] {
       ? context.items
       : Zotero.getActiveZoteroPane()?.getSelectedItems() || [];
   return rawItems.filter((item) => item && item.isRegularItem());
+}
+
+function hasSearchableScholarField(item: Zotero.Item): boolean {
+  try {
+    return Boolean(
+      (item.getField("title", false, true) || "").trim() ||
+        (item.getField("DOI", false, true) || "").trim(),
+    );
+  } catch {
+    return false;
+  }
 }
 
 export class MenuController {
@@ -60,19 +72,35 @@ export class MenuController {
             },
             {
               menuType: "menuitem",
+              l10nID: "openalex-ccf-menu-google-scholar",
+              onShowing: (_event, context) => {
+                const items = resolveRegularItems(context);
+                context.setEnabled(items.some(hasSearchableScholarField));
+              },
+              onCommand: (_event, context) => {
+                const items = resolveRegularItems(context);
+                callbacks.searchGoogleScholar(items);
+              },
+            },
+            {
+              menuType: "separator",
+            },
+            {
+              menuType: "menuitem",
               l10nID: "openalex-ccf-menu-writeback",
               onShowing: (_event, context) => {
                 const items = resolveRegularItems(context);
-                const hasOpenAlexVenue = items.some((item) => {
+                const hasWritableVenue = items.some((item) => {
                   const rec = cacheStore.get(item.libraryID, item.key);
                   return (
                     rec &&
-                    rec.source === "openalex" &&
+                    (rec.source === "openalex" ||
+                      rec.source === "arxiv-comment") &&
                     Boolean(rec.venueName) &&
                     rec.venueType !== "repository"
                   );
                 });
-                context.setEnabled(hasOpenAlexVenue);
+                context.setEnabled(hasWritableVenue);
               },
               onCommand: (_event, context) => {
                 const items = resolveRegularItems(context);

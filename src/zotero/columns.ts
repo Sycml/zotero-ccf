@@ -3,6 +3,7 @@ import {
   formatCcfTooltip,
   formatOpenAlexVenueCell,
   getBadgeVariant,
+  getCcfAbbrColumnValue,
   getCcfColumnSortValue,
 } from "../core/column-format";
 
@@ -44,8 +45,10 @@ export class ColumnManager {
     const l10n = new Localization(["openalex-ccf.ftl"]);
     const rankLabel =
       (await l10n.formatValue("openalex-ccf-col-rank")) || "CCF 评级";
+    const abbrLabel =
+      (await l10n.formatValue("openalex-ccf-col-abbr")) || "CCF 简称";
     const venueLabel =
-      (await l10n.formatValue("openalex-ccf-col-venue")) || "OpenAlex 来源";
+      (await l10n.formatValue("openalex-ccf-col-venue")) || "发表来源";
 
     const rankKey = await Zotero.ItemTreeManager.registerColumn({
       dataKey: "ccfRank",
@@ -89,6 +92,47 @@ export class ColumnManager {
       },
     });
     if (rankKey) this.registeredKeys.push(rankKey);
+
+    const abbrKey = await Zotero.ItemTreeManager.registerColumn({
+      dataKey: "ccfAbbr",
+      label: abbrLabel,
+      pluginID: PLUGIN_ID,
+      enabledTreeIDs: ["main"],
+      width: "96px",
+      minWidth: 72,
+      zoteroPersist: ["width", "hidden", "sortDirection"],
+      dataProvider: (item: Zotero.Item) => {
+        if (!item || !item.isRegularItem()) return "";
+        const record = cacheStore.get(item.libraryID, item.key);
+        return getCcfAbbrColumnValue(record);
+      },
+      renderCell(index, data, column, _isFirstColumn, doc) {
+        const cell = doc.createElement("span");
+        cell.className = `cell ${column.className} openalex-ccf-abbr-cell`;
+
+        if (!data) {
+          return cell;
+        }
+
+        const item = this?.getRow?.(index)?.ref;
+        const record =
+          item && item.isRegularItem()
+            ? cacheStore.get(item.libraryID, item.key)
+            : undefined;
+        const tooltip = formatCcfTooltip(record, getAppLocale());
+
+        const textSpan = doc.createElement("span");
+        textSpan.className = "openalex-ccf-abbr-text";
+        textSpan.textContent = data;
+        if (tooltip) {
+          textSpan.title = tooltip;
+          cell.title = tooltip;
+        }
+        cell.appendChild(textSpan);
+        return cell;
+      },
+    });
+    if (abbrKey) this.registeredKeys.push(abbrKey);
 
     const venueKey = await Zotero.ItemTreeManager.registerColumn({
       dataKey: "openalexVenue",
