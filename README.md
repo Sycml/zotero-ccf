@@ -12,7 +12,7 @@
 - **Google Scholar 一键直达搜索**：在文献右键菜单提供「在 Google Scholar 中搜索」，自动基于文献标题/DOI 在默认浏览器打开 Google Scholar 检索结果，方便核对最新录用信息与引用。
 - **文献列表自定义列与排序**：
   - **`CCF 评级`** 列：以红 / 橙 / 蓝 / 灰胶囊徽章展示 `CCF-A` / `CCF-B` / `CCF-C` / `非CCF`（自适应亮色与暗黑模式），支持按 `A → B → C → 非CCF` 排序；鼠标悬停可查看 CCF 学科分类、发表来源全称、arXiv Comments 原文与匹配方式。
-  - **`CCF 简称`** 列：展示匹配到的 CCF 2026 标准期刊/会议简称（如 `TPAMI`、`CVPR`、`NeurIPS`；若该 CCF 刊物无官方简称则显示 CCF 目录名），支持按简称排序与悬停查看完整详情。
+  - **`CCF 简称`** 列：展示匹配到的 CCF 2026 标准期刊/会议简称（如 `TPAMI`、`CVPR`、`NeurIPS`；无官方简称则显示 CCF 目录名）；对非 CCF 刊物同样自动展示简称（如 `CoRL`、`TMLR`、`RA-L`、`Nature`、`arXiv`、`CVPR Workshop` 等），支持排序与悬停查看完整详情。
   - **`发表来源`** 列（可选开启）：展示 OpenAlex 或 arXiv 备注识别到的期刊/会议名，若与本地文献字段不同则以 `✦ ` 标记提示。
 - **不污染原库 + 一键安全写回**：
   - 查询结果默认保存在独立本地缓存（`<Zotero数据目录>/openalex-ccf/cache.json`），不改动 Zotero 原始字段。

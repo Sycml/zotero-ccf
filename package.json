@@ -1,6 +1,6 @@
 {
   "name": "zotero-openalex-ccf",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Zotero 10 plugin to fetch publication venues from OpenAlex and display CCF 2026 rankings.",
   "type": "module",
   "private": true,

@@ -241,7 +241,7 @@ export class ArxivClient {
     this.fetcher = options.fetcher;
     this.userAgent =
       options.userAgent ||
-      "Zotero-OpenAlex-CCF/1.1.0 (https://github.com/Sycml/zotero-ccf)";
+      "Zotero-OpenAlex-CCF/1.1.1 (https://github.com/Sycml/zotero-ccf)";
     this.maxRetries = options.maxRetries ?? 2;
     this.sleep =
       options.sleep ||

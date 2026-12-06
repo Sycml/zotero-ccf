@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  deriveVenueAbbr,
   formatCcfTooltip,
   formatOpenAlexVenueCell,
   getBadgeVariant,
@@ -102,7 +103,7 @@ describe("column-format", () => {
     expect(tipEn).toContain("arXiv Journal-ref: CoRL 2026");
   });
 
-  it("formats CCF abbreviation column with catalog name fallback and empty non-CCF values", () => {
+  it("formats CCF abbreviation column for both CCF and non-CCF venues", () => {
     expect(getCcfAbbrColumnValue(recordA)).toBe("TPAMI");
     expect(
       getCcfAbbrColumnValue({
@@ -115,11 +116,34 @@ describe("column-format", () => {
     expect(
       getCcfAbbrColumnValue({
         ...recordA,
+        source: "arxiv-comment",
+        venueName: "CoRL 2026",
         ccfRank: "None",
         ccfAbbr: undefined,
         ccfName: undefined,
       }),
-    ).toBe("");
+    ).toBe("CoRL");
+    expect(
+      getCcfAbbrColumnValue({
+        ...recordA,
+        source: "openalex",
+        venueName: "Nature",
+        ccfRank: "None",
+        ccfAbbr: undefined,
+        ccfName: undefined,
+      }),
+    ).toBe("Nature");
+    expect(
+      getCcfAbbrColumnValue({
+        ...recordA,
+        source: "openalex",
+        venueName: "arXiv (Cornell University)",
+        venueType: "repository",
+        ccfRank: "None",
+        ccfAbbr: undefined,
+        ccfName: undefined,
+      }),
+    ).toBe("arXiv");
     expect(
       getCcfAbbrColumnValue({
         ...recordA,
@@ -128,5 +152,28 @@ describe("column-format", () => {
       }),
     ).toBe("");
     expect(getCcfAbbrColumnValue(undefined)).toBe("");
+  });
+
+  it("derives concise abbreviations for non-CCF venues, workshops, and long titles", () => {
+    expect(deriveVenueAbbr("Conference on Robot Learning")).toBe("CoRL");
+    expect(
+      deriveVenueAbbr("Proceedings of the 7th Conference on Robot Learning"),
+    ).toBe("CoRL");
+    expect(deriveVenueAbbr("IEEE Robotics and Automation Letters")).toBe("RA-L");
+    expect(deriveVenueAbbr("Transactions on Machine Learning Research")).toBe(
+      "TMLR",
+    );
+    expect(deriveVenueAbbr("Nature Communications")).toBe("Nat. Commun.");
+    expect(deriveVenueAbbr("CVPR 2026 Workshop on Embodied AI")).toBe(
+      "CVPR Workshop",
+    );
+    expect(deriveVenueAbbr("Symposium on Embodied Agents (SEA 2026)")).toBe(
+      "SEA",
+    );
+    expect(deriveVenueAbbr("IEEE Transactions on Intelligent Vehicles")).toBe(
+      "IEEE Trans. Intell. Veh.",
+    );
+    expect(deriveVenueAbbr("IEEE Access")).toBe("IEEE Access");
+    expect(deriveVenueAbbr("")).toBe("");
   });
 });

@@ -130,7 +130,7 @@ function extractItemSnapshot(item: Zotero.Item): ItemFieldSnapshot {
 
 export class OpenAlexCCFPlugin {
   private id = PLUGIN_ID;
-  private version = "1.1.0";
+  private version = "1.1.1";
   private rootURI = "";
   private initialized = false;
   private prefPaneID: string | null = null;
@@ -169,7 +169,7 @@ export class OpenAlexCCFPlugin {
   }): Promise<void> {
     if (this.initialized) return;
     this.id = params.id || PLUGIN_ID;
-    this.version = params.version || "1.1.0";
+    this.version = params.version || "1.1.1";
     this.rootURI = params.rootURI;
     this.initialized = true;
 

@@ -122,7 +122,10 @@ export class ColumnManager {
         const tooltip = formatCcfTooltip(record, getAppLocale());
 
         const textSpan = doc.createElement("span");
-        textSpan.className = "openalex-ccf-abbr-text";
+        textSpan.className =
+          record && record.ccfRank === "None"
+            ? "openalex-ccf-abbr-text openalex-ccf-abbr-nonccf"
+            : "openalex-ccf-abbr-text";
         textSpan.textContent = data;
         if (tooltip) {
           textSpan.title = tooltip;

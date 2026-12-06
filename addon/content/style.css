@@ -75,6 +75,11 @@
   letter-spacing: 0.01em;
 }
 
+.openalex-ccf-abbr-nonccf {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
 .openalex-ccf-venue-diff {
   font-weight: 500;
 }
