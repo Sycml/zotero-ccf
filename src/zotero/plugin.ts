@@ -27,7 +27,12 @@ import type {
   OpenAlexVenueResult,
   RateLimitStatus,
 } from "../types/openalex";
-import { ColumnManager, PLUGIN_ID } from "./columns";
+import {
+  ColumnManager,
+  PLUGIN_ID,
+  PREF_SHOW_NON_CCF_LABEL,
+  PREF_USE_PILL_BADGE,
+} from "./columns";
 import { MenuController } from "./menus";
 import { AutoQueryNotifier } from "./notifier";
 import { ZoteroStorageAdapter } from "./storage-adapter";
@@ -130,10 +135,11 @@ function extractItemSnapshot(item: Zotero.Item): ItemFieldSnapshot {
 
 export class OpenAlexCCFPlugin {
   private id = PLUGIN_ID;
-  private version = "1.1.1";
+  private version = "1.2.0";
   private rootURI = "";
   private initialized = false;
   private prefPaneID: string | null = null;
+  private prefObserverIDs: symbol[] = [];
   private isQuerying = false;
 
   private readonly matcher: CCFMatcher;
@@ -169,7 +175,7 @@ export class OpenAlexCCFPlugin {
   }): Promise<void> {
     if (this.initialized) return;
     this.id = params.id || PLUGIN_ID;
-    this.version = params.version || "1.1.1";
+    this.version = params.version || "1.2.0";
     this.rootURI = params.rootURI;
     this.initialized = true;
 
@@ -202,12 +208,35 @@ export class OpenAlexCCFPlugin {
     });
 
     this.notifier.register();
+    for (const prefKey of [PREF_SHOW_NON_CCF_LABEL, PREF_USE_PILL_BADGE]) {
+      try {
+        const obsId = Zotero.Prefs.registerObserver(
+          prefKey,
+          () => {
+            Zotero.ItemTreeManager.refreshColumns();
+          },
+          true,
+        );
+        this.prefObserverIDs.push(obsId);
+      } catch (err) {
+        Zotero.logError(err);
+      }
+    }
     Zotero.ItemTreeManager.refreshColumns();
   }
 
   async shutdown(): Promise<void> {
     if (!this.initialized) return;
     this.initialized = false;
+
+    for (const obsId of this.prefObserverIDs) {
+      try {
+        Zotero.Prefs.unregisterObserver(obsId);
+      } catch (err) {
+        Zotero.logError(err);
+      }
+    }
+    this.prefObserverIDs = [];
 
     this.notifier.unregister();
     this.menuController.unregister();
@@ -310,6 +339,7 @@ export class OpenAlexCCFPlugin {
       ccfCategoryZh: match.entry.categoryZh,
       ccfCategoryEn: match.entry.categoryEn,
       matchedBy: match.matchedBy,
+      ccfMatchSimilarity: match.similarity,
     };
   }
 
@@ -494,6 +524,9 @@ export class OpenAlexCCFPlugin {
               ccfCategoryZh: match.entry.categoryZh,
               ccfCategoryEn: match.entry.categoryEn,
               matchedBy: match.matchedBy,
+              ccfMatchSimilarity: match.similarity,
+              searchMatchMode: oaVenue.searchMatchMode,
+              titleMatchScore: oaVenue.titleMatchScore,
             };
           } else {
             record = {
@@ -513,6 +546,8 @@ export class OpenAlexCCFPlugin {
               issns: oaVenue.issns,
               isPublishedVersion: oaVenue.isPublishedVersion,
               ccfRank: "None",
+              searchMatchMode: oaVenue.searchMatchMode,
+              titleMatchScore: oaVenue.titleMatchScore,
             };
           }
         } else if (parsedArxiv) {
@@ -550,6 +585,7 @@ export class OpenAlexCCFPlugin {
             ccfCategoryZh: match.entry?.categoryZh,
             ccfCategoryEn: match.entry?.categoryEn,
             matchedBy: match.matchedBy,
+            ccfMatchSimilarity: match.similarity,
           };
         } else if (oaVenue && (oaVenue.venueName || oaVenue.issns.length > 0)) {
           openAlexFoundCount++;
@@ -585,6 +621,9 @@ export class OpenAlexCCFPlugin {
             ccfCategoryZh: match.entry?.categoryZh,
             ccfCategoryEn: match.entry?.categoryEn,
             matchedBy: match.matchedBy,
+            ccfMatchSimilarity: match.similarity,
+            searchMatchMode: oaVenue.searchMatchMode,
+            titleMatchScore: oaVenue.titleMatchScore,
           };
         } else if (oaQuotaExceeded) {
           continue;

@@ -49,6 +49,8 @@ export interface OpenAlexWork {
 
 export type VenueCategoryType = "journal" | "conference" | "repository" | "other";
 
+export type OpenAlexSearchMatchMode = "doi" | "title-exact" | "title-fuzzy";
+
 export interface OpenAlexVenueResult {
   workId: string;
   workDoi?: string;
@@ -62,6 +64,8 @@ export interface OpenAlexVenueResult {
   issns: string[];
   isPublishedVersion: boolean;
   isPreprintOnly: boolean;
+  searchMatchMode?: OpenAlexSearchMatchMode;
+  titleMatchScore?: number;
 }
 
 export interface CachedVenueRecord {
@@ -88,6 +92,9 @@ export interface CachedVenueRecord {
   ccfCategoryZh?: string;
   ccfCategoryEn?: string;
   matchedBy?: CCFMatchMethod;
+  ccfMatchSimilarity?: number;
+  searchMatchMode?: OpenAlexSearchMatchMode;
+  titleMatchScore?: number;
 }
 
 export interface HttpResponse {

@@ -4,6 +4,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 22px;
   padding: 1px 7px;
   border-radius: 999px;
   font-size: 11px;
@@ -68,6 +69,19 @@
 /* Preserve contrast when tree row is highlighted/selected */
 .row.selected .openalex-ccf-badge {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+/* Plain text rank display (when pill badge style is disabled) */
+.openalex-ccf-plain {
+  display: inline-block;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.openalex-ccf-plain-none {
+  font-weight: 400;
+  opacity: 0.75;
 }
 
 .openalex-ccf-abbr-text {

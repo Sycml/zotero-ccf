@@ -146,4 +146,110 @@ describe("CCFMatcher", () => {
     });
     expect(workshopImplicit.rank).toBe("None");
   });
+
+  it("L5: fuzzy-matches noisy CCF venue names (typos, extra boilerplate, academic abbreviations, compound splits)", () => {
+    const tpamiTypo = matcher.match({
+      venueName:
+        "IEEE Transactions on Patern Analysis and Machine Intelligence",
+      sourceType: "journal",
+    });
+    expect(tpamiTypo.rank).toBe("A");
+    expect(tpamiTypo.entry?.abbr).toBe("TPAMI");
+    expect(tpamiTypo.matchedBy).toBe("fuzzy_name");
+    expect(tpamiTypo.confidence).toBe("low");
+    expect(tpamiTypo.similarity).toBeGreaterThanOrEqual(0.9);
+
+    const tvcgSingular = matcher.match({
+      venueName: "IEEE Transactions on Visualization and Computer Graphic",
+      sourceType: "journal",
+    });
+    expect(tvcgSingular.rank).toBe("A");
+    expect(tvcgSingular.entry?.abbr).toBe("TVCG");
+    expect(tvcgSingular.matchedBy).toBe("fuzzy_name");
+
+    const sospExtraBoilerplate = matcher.match({
+      venueName:
+        "ACM International Symposium on Operating Systems Principles",
+      sourceType: "conference",
+    });
+    expect(sospExtraBoilerplate.rank).toBe("A");
+    expect(sospExtraBoilerplate.entry?.abbr).toBe("SOSP");
+    expect(sospExtraBoilerplate.matchedBy).toBe("fuzzy_name");
+
+    const aamasCompound = matcher.match({
+      venueName:
+        "International Conference on Autonomous Agents and Multiagent Systems",
+      sourceType: "conference",
+    });
+    expect(aamasCompound.rank).toBe("B");
+    expect(aamasCompound.entry?.abbr).toBe("AAMAS");
+    expect(aamasCompound.matchedBy).toBe("fuzzy_name");
+
+    const tkdeAbbrev = matcher.match({
+      venueName: "IEEE Trans. on Knowledge and Data Engineering",
+      sourceType: "journal",
+    });
+    expect(tkdeAbbrev.rank).toBe("A");
+    expect(tkdeAbbrev.entry?.abbr).toBe("TKDE");
+    expect(tkdeAbbrev.matchedBy).toBe("fuzzy_name");
+
+    const iccvAbbrev = matcher.match({
+      venueName: "IEEE Int. Conf. on Computer Vision",
+      sourceType: "conference",
+    });
+    expect(iccvAbbrev.rank).toBe("A");
+    expect(iccvAbbrev.entry?.abbr).toBe("ICCV");
+    expect(iccvAbbrev.matchedBy).toBe("fuzzy_name");
+
+    const parallelTypo = matcher.match({
+      venueName: "Parallel Computng",
+      sourceType: "journal",
+    });
+    expect(parallelTypo.rank).toBe("B");
+    expect(parallelTypo.entry?.name).toBe("Parallel Computing");
+    expect(parallelTypo.matchedBy).toBe("fuzzy_name");
+
+    const neuripsAliasTypo = matcher.match({
+      venueName: "Advances in Neural Information Processing System",
+      sourceType: "conference",
+    });
+    expect(neuripsAliasTypo.rank).toBe("A");
+    expect(neuripsAliasTypo.entry?.abbr).toBe("NeurIPS");
+    expect(neuripsAliasTypo.matchedBy).toBe("fuzzy_name");
+  });
+
+  it("L5: blocks fuzzy false positives on non-CCF venues, topical differences, and regional/form modifiers", () => {
+    const nonCcfCases = [
+      "International Conference on Computer Vision Systems",
+      "International Conference on Machine Learning and Applications",
+      "IEEE Transactions on Intelligent Vehicles",
+      "IEEE Transactions on Artificial Intelligence",
+      "IEEE Robotics and Automation Letters",
+      "Conference on Robot Learning",
+      "Transactions on Machine Learning Research",
+      "IEEE/CVF Winter Conference on Applications of Computer Vision",
+      "Findings of the Association for Computational Linguistics",
+      "Companion Proceedings of the ACM Web Conference",
+      "CVPR 2026 Workshop on Embodied AI",
+      "Nature Machine Intelligence",
+      "IEEE Conference on Decision and Control",
+    ];
+    for (const venueName of nonCcfCases) {
+      expect(matcher.match({ venueName }).rank, venueName).toBe("None");
+    }
+
+    // Regional modifiers must never cross-match different CCF ranks
+    const asiaCcs = matcher.match({
+      venueName:
+        "ACM Asia Conference on Computer and Communications Security",
+      sourceType: "conference",
+    });
+    expect(asiaCcs.rank).toBe("C");
+
+    const euroSp = matcher.match({
+      venueName: "IEEE European Symposium on Security and Privacy",
+      sourceType: "conference",
+    });
+    expect(euroSp.rank).toBe("C");
+  });
 });

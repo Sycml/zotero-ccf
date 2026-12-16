@@ -8,6 +8,25 @@ import {
 } from "../core/column-format";
 
 export const PLUGIN_ID = "openalex-ccf@zotero-plugin.local";
+export const PREF_SHOW_NON_CCF_LABEL = "extensions.openalex-ccf.showNonCcfLabel";
+export const PREF_USE_PILL_BADGE = "extensions.openalex-ccf.usePillBadge";
+
+function shouldShowNonCcfLabel(): boolean {
+  try {
+    return Boolean(Zotero.Prefs.get(PREF_SHOW_NON_CCF_LABEL, true));
+  } catch {
+    return false;
+  }
+}
+
+function shouldUsePillBadge(): boolean {
+  try {
+    const val = Zotero.Prefs.get(PREF_USE_PILL_BADGE, true);
+    return val === undefined ? true : Boolean(val);
+  } catch {
+    return true;
+  }
+}
 
 function getLocalVenue(item?: Zotero.Item): string {
   if (!item) return "";
@@ -55,22 +74,20 @@ export class ColumnManager {
       label: rankLabel,
       pluginID: PLUGIN_ID,
       enabledTreeIDs: ["main"],
-      width: "84px",
-      minWidth: 68,
+      width: "64px",
+      minWidth: 52,
       zoteroPersist: ["width", "hidden", "sortDirection"],
       dataProvider: (item: Zotero.Item) => {
         if (!item || !item.isRegularItem()) return "";
         const record = cacheStore.get(item.libraryID, item.key);
-        return getCcfColumnSortValue(record);
+        return getCcfColumnSortValue(record, {
+          showNonCcfLabel: shouldShowNonCcfLabel(),
+        });
       },
       // Must be a regular function so `this` binds to Zotero ItemTree for getRow(index)
       renderCell(index, data, column, _isFirstColumn, doc) {
         const cell = doc.createElement("span");
         cell.className = `cell ${column.className}`;
-
-        if (!data) {
-          return cell;
-        }
 
         const item = this?.getRow?.(index)?.ref;
         const record =
@@ -78,16 +95,27 @@ export class ColumnManager {
             ? cacheStore.get(item.libraryID, item.key)
             : undefined;
         const tooltip = formatCcfTooltip(record, getAppLocale());
-        const variant = getBadgeVariant(data);
 
-        const badge = doc.createElement("span");
-        badge.className = `openalex-ccf-badge openalex-ccf-badge-${variant}`;
-        badge.textContent = data;
+        if (!data) {
+          if (tooltip) {
+            cell.title = tooltip;
+          }
+          return cell;
+        }
+
+        const variant = getBadgeVariant(data);
+        const usePill = shouldUsePillBadge();
+
+        const labelEl = doc.createElement("span");
+        labelEl.className = usePill
+          ? `openalex-ccf-badge openalex-ccf-badge-${variant}`
+          : `openalex-ccf-plain openalex-ccf-plain-${variant}`;
+        labelEl.textContent = data;
         if (tooltip) {
-          badge.title = tooltip;
+          labelEl.title = tooltip;
           cell.title = tooltip;
         }
-        cell.appendChild(badge);
+        cell.appendChild(labelEl);
         return cell;
       },
     });

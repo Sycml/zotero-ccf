@@ -43,7 +43,12 @@ export interface VenueAliasFile {
   aliases: VenueAliasEntry[];
 }
 
-export type CCFMatchMethod = "issn" | "exact_name" | "alias" | "abbr";
+export type CCFMatchMethod =
+  | "issn"
+  | "exact_name"
+  | "alias"
+  | "abbr"
+  | "fuzzy_name";
 
 export interface CCFMatchInput {
   issns?: string[];
@@ -58,5 +63,6 @@ export interface CCFMatchResult {
   rank: CCFDisplayRank;
   entry?: CCFEntry;
   matchedBy?: CCFMatchMethod;
-  confidence: "high" | "medium" | "none";
+  confidence: "high" | "medium" | "low" | "none";
+  similarity?: number;
 }

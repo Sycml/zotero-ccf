@@ -28,25 +28,34 @@ const recordA: CachedVenueRecord = {
 };
 
 describe("column-format", () => {
-  it("produces naturally sortable rank strings A < B < C < 非CCF", () => {
+  it("produces naturally sortable rank strings A < B < C < 非CCF and hides non-CCF by default", () => {
+    expect(getCcfColumnSortValue({ ...recordA, ccfRank: "None" })).toBe("");
+
     const vals = [
-      getCcfColumnSortValue({ ...recordA, ccfRank: "None" }),
+      getCcfColumnSortValue(
+        { ...recordA, ccfRank: "None" },
+        { showNonCcfLabel: true },
+      ),
       getCcfColumnSortValue({ ...recordA, ccfRank: "C" }),
       getCcfColumnSortValue({ ...recordA, ccfRank: "A" }),
       getCcfColumnSortValue({ ...recordA, ccfRank: "B" }),
     ].sort((a, b) => a.localeCompare(b));
 
-    expect(vals).toEqual(["CCF-A", "CCF-B", "CCF-C", "非CCF"]);
+    expect(vals).toEqual(["A", "B", "C", "非CCF"]);
     expect(getCcfColumnSortValue(undefined)).toBe("");
     expect(
-      getCcfColumnSortValue({ ...recordA, source: "not-found", ccfRank: "None" }),
+      getCcfColumnSortValue(
+        { ...recordA, source: "not-found", ccfRank: "None" },
+        { showNonCcfLabel: true },
+      ),
     ).toBe("");
   });
 
   it("maps badge variants and formats detailed Chinese/English tooltips", () => {
+    expect(getBadgeVariant("A")).toBe("a");
+    expect(getBadgeVariant("B")).toBe("b");
+    expect(getBadgeVariant("C")).toBe("c");
     expect(getBadgeVariant("CCF-A")).toBe("a");
-    expect(getBadgeVariant("CCF-B")).toBe("b");
-    expect(getBadgeVariant("CCF-C")).toBe("c");
     expect(getBadgeVariant("非CCF")).toBe("none");
     expect(getBadgeVariant("")).toBe("empty");
 
@@ -175,5 +184,37 @@ describe("column-format", () => {
     );
     expect(deriveVenueAbbr("IEEE Access")).toBe("IEEE Access");
     expect(deriveVenueAbbr("")).toBe("");
+  });
+
+  it("annotates fuzzy CCF matching and fuzzy OpenAlex title retrieval in Chinese and English tooltips", () => {
+    const fuzzyRecord: CachedVenueRecord = {
+      ...recordA,
+      matchedBy: "fuzzy_name",
+      ccfMatchSimilarity: 0.94,
+      searchMatchMode: "title-fuzzy",
+      titleMatchScore: 0.82,
+    };
+
+    const zhTip = formatCcfTooltip(fuzzyRecord, "zh-CN");
+    expect(zhTip).toContain("匹配方式: 名称模糊匹配 (相似度 94%)");
+    expect(zhTip).toContain("OpenAlex 检索方式: 标题模糊匹配 (相似度 82%)");
+
+    const enTip = formatCcfTooltip(fuzzyRecord, "en-US");
+    expect(enTip).toContain(
+      "Matched by: Fuzzy venue name match (94% similarity)",
+    );
+    expect(enTip).toContain(
+      "OpenAlex Retrieval: Fuzzy title match (82% similarity)",
+    );
+
+    const venueCellZh = formatOpenAlexVenueCell(fuzzyRecord, "arXiv", "zh-CN");
+    expect(venueCellZh.tooltip).toContain("检索方式: 标题模糊匹配 (相似度 82%)");
+
+    const venueCellEn = formatOpenAlexVenueCell(
+      fuzzyRecord,
+      fuzzyRecord.venueName || "",
+      "en-US",
+    );
+    expect(venueCellEn.tooltip).toContain("Retrieval: Fuzzy title match (82%)");
   });
 });

@@ -6,6 +6,11 @@ import type {
   CCFVenueType,
   VenueAliasFile,
 } from "../types/ccf";
+import {
+  levenshteinDistance,
+  levenshteinSimilarity,
+  stripDiacritics,
+} from "./string-similarity";
 
 const IGNORED_PARENS = new Set([
   "ONLINE",
@@ -23,6 +28,96 @@ const IGNORED_PARENS = new Set([
   "ABSTRACT",
   "PROCEEDINGS",
 ]);
+
+const FUZZY_STOP_WORDS = new Set([
+  "of",
+  "on",
+  "the",
+  "in",
+  "for",
+  "and",
+  "to",
+  "a",
+  "an",
+  "at",
+  "by",
+  "with",
+]);
+
+const FUZZY_OPTIONAL_BOILERPLATE = new Set([
+  "international",
+  "annual",
+  "joint",
+  "ieee",
+  "acm",
+  "cvf",
+  "usenix",
+  "ifip",
+  "springer",
+  "elsevier",
+  "society",
+]);
+
+const FUZZY_EXCLUSIVE_MODIFIERS = new Set([
+  "asia",
+  "asian",
+  "european",
+  "euro",
+  "pacific",
+  "latin",
+  "british",
+  "chinese",
+  "china",
+  "winter",
+  "summer",
+  "spring",
+  "autumn",
+  "australian",
+  "australasian",
+  "indian",
+  "japanese",
+  "letters",
+  "magazine",
+  "review",
+  "open",
+  "access",
+  "companion",
+  "findings",
+  "adjunct",
+  "workshop",
+  "workshops",
+  "doctoral",
+  "consortium",
+  "demo",
+  "demonstrations",
+  "poster",
+  "posters",
+]);
+
+const FUZZY_ABBR_EXPANSIONS: Record<string, string> = {
+  trans: "transactions",
+  int: "international",
+  intl: "international",
+  conf: "conference",
+  symp: "symposium",
+  proc: "proceedings",
+  j: "journal",
+  annu: "annual",
+};
+
+const FUZZY_SKIP_REPOSITORY_RE =
+  /^(arxiv|biorxiv|medrxiv|chemrxiv|ssrn|openreview|zenodo|corr)\b/i;
+
+interface FuzzyCorpusEntry {
+  entry: CCFEntry;
+  norm: string;
+  compact: string;
+  stripped: string;
+  strippedCompact: string;
+  tokens: string[];
+  strippedTokens: string[];
+  tokenSet: Set<string>;
+}
 
 export function normalizeIssn(raw?: string | null): string | null {
   if (!raw) return null;
@@ -187,12 +282,157 @@ function pickBestEntry(
   return filtered[0];
 }
 
+function normalizeForFuzzy(
+  raw?: string | null,
+  options: { stripSponsor?: boolean; stripTrailingNumber?: boolean } = {},
+): string {
+  if (!raw) return "";
+  const expanded = stripDiacritics(raw)
+    .toLowerCase()
+    .replace(/[&＆]/g, " and ")
+    .replace(/\([^()]{1,40}\)/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .map((w) => FUZZY_ABBR_EXPANSIONS[w] || w)
+    .join(" ");
+
+  return normalizeVenueName(expanded, options);
+}
+
+function getFuzzyTokens(normalized: string): string[] {
+  if (!normalized) return [];
+  return normalized
+    .split(" ")
+    .filter((w) => w.length > 0 && !FUZZY_STOP_WORDS.has(w));
+}
+
+function hasModifierConflict(
+  setA: Set<string>,
+  setB: Set<string>,
+): boolean {
+  for (const mod of FUZZY_EXCLUSIVE_MODIFIERS) {
+    if (setA.has(mod) !== setB.has(mod)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function analyzeFuzzyTokens(
+  toksA: string[],
+  toksB: string[],
+  getIdf: (token: string) => number,
+): { weightedDice: number; unmatchedTopical: string[] } {
+  const usedA = new Set<number>();
+  const usedB = new Set<number>();
+  let matchedWeight = 0;
+  let totalWeightA = 0;
+  let totalWeightB = 0;
+
+  for (const w of toksA) totalWeightA += getIdf(w);
+  for (const w of toksB) totalWeightB += getIdf(w);
+
+  // Pass 1: exact token matches
+  for (let i = 0; i < toksA.length; i++) {
+    const wa = toksA[i];
+    for (let j = 0; j < toksB.length; j++) {
+      if (usedB.has(j)) continue;
+      if (wa === toksB[j]) {
+        usedA.add(i);
+        usedB.add(j);
+        matchedWeight += getIdf(wa) + getIdf(toksB[j]);
+        break;
+      }
+    }
+  }
+
+  // Pass 2: adjacent compound-word merges (e.g., "multi" + "agent" <-> "multiagent")
+  for (let i = 0; i < toksA.length; i++) {
+    if (usedA.has(i)) continue;
+    const wa = toksA[i];
+    for (let j = 0; j < toksB.length - 1; j++) {
+      if (usedB.has(j) || usedB.has(j + 1)) continue;
+      if (toksB[j] + toksB[j + 1] === wa) {
+        usedA.add(i);
+        usedB.add(j);
+        usedB.add(j + 1);
+        matchedWeight +=
+          0.98 * (getIdf(wa) + getIdf(toksB[j]) + getIdf(toksB[j + 1]));
+        break;
+      }
+    }
+  }
+  for (let i = 0; i < toksA.length - 1; i++) {
+    if (usedA.has(i) || usedA.has(i + 1)) continue;
+    const combinedA = toksA[i] + toksA[i + 1];
+    for (let j = 0; j < toksB.length; j++) {
+      if (usedB.has(j)) continue;
+      if (combinedA === toksB[j]) {
+        usedA.add(i);
+        usedA.add(i + 1);
+        usedB.add(j);
+        matchedWeight +=
+          0.98 * (getIdf(toksA[i]) + getIdf(toksA[i + 1]) + getIdf(toksB[j]));
+        break;
+      }
+    }
+  }
+
+  // Pass 3: close typo / plural matches on remaining tokens (len >= 5)
+  for (let i = 0; i < toksA.length; i++) {
+    if (usedA.has(i)) continue;
+    const wa = toksA[i];
+    let bestIdx = -1;
+    let bestCredit = 0;
+    for (let j = 0; j < toksB.length; j++) {
+      if (usedB.has(j)) continue;
+      const wb = toksB[j];
+      const minLen = Math.min(wa.length, wb.length);
+      if (minLen < 5) continue;
+      const dist = levenshteinDistance(wa, wb);
+      if ((dist === 1 && minLen >= 5) || (dist === 2 && minLen >= 8)) {
+        const credit = 1 - dist / Math.max(wa.length, wb.length);
+        if (credit > bestCredit) {
+          bestCredit = credit;
+          bestIdx = j;
+        }
+      }
+    }
+    if (bestIdx !== -1) {
+      usedA.add(i);
+      usedB.add(bestIdx);
+      matchedWeight += bestCredit * (getIdf(wa) + getIdf(toksB[bestIdx]));
+    }
+  }
+
+  const unmatchedTopical: string[] = [];
+  for (let i = 0; i < toksA.length; i++) {
+    if (!usedA.has(i) && !FUZZY_OPTIONAL_BOILERPLATE.has(toksA[i])) {
+      unmatchedTopical.push(toksA[i]);
+    }
+  }
+  for (let j = 0; j < toksB.length; j++) {
+    if (!usedB.has(j) && !FUZZY_OPTIONAL_BOILERPLATE.has(toksB[j])) {
+      unmatchedTopical.push(toksB[j]);
+    }
+  }
+
+  const denom = totalWeightA + totalWeightB;
+  const weightedDice = denom > 0 ? matchedWeight / denom : 0;
+  return { weightedDice, unmatchedTopical };
+}
+
 export class CCFMatcher {
   private issnIndex = new Map<string, CCFEntry[]>();
   private exactNameIndex = new Map<string, CCFEntry[]>();
   private sponsorStrippedIndex = new Map<string, CCFEntry[]>();
   private aliasIndex = new Map<string, CCFEntry[]>();
   private abbrIndex = new Map<string, CCFEntry[]>();
+  private fuzzyCorpus: FuzzyCorpusEntry[] = [];
+  private tokenIdf = new Map<string, number>();
+  private defaultIdf = 1;
   private readonly catalog: CCFCatalog;
 
   constructor(catalog: CCFCatalog, aliasFile?: VenueAliasFile) {
@@ -241,6 +481,42 @@ export class CCFMatcher {
     aliasFile?: VenueAliasFile,
   ): void {
     const byNameAndType = new Map<string, CCFEntry[]>();
+    const seenFuzzyKeys = new Set<string>();
+    const docFreq = new Map<string, number>();
+    const entryTokenSets = new Map<string, Set<string>>();
+
+    const addFuzzyDoc = (rawName: string, entry: CCFEntry): void => {
+      const norm = normalizeForFuzzy(rawName);
+      if (norm.length < 14) return;
+      const tokens = getFuzzyTokens(norm);
+      if (tokens.length < 2) return;
+
+      const dedupeKey = `${entry.id}|${norm}`;
+      if (seenFuzzyKeys.has(dedupeKey)) return;
+      seenFuzzyKeys.add(dedupeKey);
+
+      const stripped = normalizeForFuzzy(rawName, { stripSponsor: true });
+      const strippedTokens = getFuzzyTokens(stripped);
+      this.fuzzyCorpus.push({
+        entry,
+        norm,
+        compact: norm.replace(/\s+/g, ""),
+        stripped,
+        strippedCompact: stripped.replace(/\s+/g, ""),
+        tokens,
+        strippedTokens,
+        tokenSet: new Set(tokens),
+      });
+
+      let entryTokens = entryTokenSets.get(entry.id);
+      if (!entryTokens) {
+        entryTokens = new Set<string>();
+        entryTokenSets.set(entry.id, entryTokens);
+      }
+      for (const tok of tokens) {
+        entryTokens.add(tok);
+      }
+    };
 
     for (const entry of catalog.entries) {
       for (const rawIssn of entry.issns || []) {
@@ -253,6 +529,7 @@ export class CCFMatcher {
       const normName = normalizeVenueName(entry.name);
       this.pushIndex(this.exactNameIndex, normName, entry);
       this.pushIndex(byNameAndType, normName, entry);
+      addFuzzyDoc(entry.name, entry);
 
       const stripped = normalizeVenueName(entry.name, { stripSponsor: true });
       if (stripped && stripped.length >= 12 && stripped !== normName) {
@@ -267,6 +544,7 @@ export class CCFMatcher {
       for (const inlineAlias of entry.aliases || []) {
         const aliasKey = normalizeVenueName(inlineAlias);
         this.pushIndex(this.aliasIndex, aliasKey, entry);
+        addFuzzyDoc(inlineAlias, entry);
       }
     }
 
@@ -288,7 +566,157 @@ export class CCFMatcher {
       if (strippedAliasKey && strippedAliasKey.length >= 12) {
         this.pushIndex(this.aliasIndex, strippedAliasKey, target);
       }
+      addFuzzyDoc(aliasDef.alias, target);
     }
+
+    const totalDocs = Math.max(1, entryTokenSets.size);
+    for (const tokSet of entryTokenSets.values()) {
+      for (const tok of tokSet) {
+        docFreq.set(tok, (docFreq.get(tok) || 0) + 1);
+      }
+    }
+    this.defaultIdf = Math.log(totalDocs + 1) + 1;
+    for (const [tok, df] of docFreq.entries()) {
+      this.tokenIdf.set(tok, Math.log((totalDocs + 1) / (df + 1)) + 1);
+    }
+  }
+
+  private getTokenIdf(token: string): number {
+    return this.tokenIdf.get(token) ?? this.defaultIdf;
+  }
+
+  private matchFuzzyVenue(
+    rawStrings: string[],
+    preferredType: CCFVenueType | undefined,
+    isWorkshop: boolean,
+  ): CCFMatchResult | null {
+    const bestByIdentity = new Map<string, { entry: CCFEntry; score: number }>();
+    const getIdf = (tok: string) => this.getTokenIdf(tok);
+
+    for (const candidate of rawStrings) {
+      const trimmed = candidate.trim();
+      if (!trimmed || FUZZY_SKIP_REPOSITORY_RE.test(trimmed)) continue;
+
+      const triedNorms = new Set<string>();
+      for (const stripTrailingNumber of [false, true]) {
+        const norm = normalizeForFuzzy(trimmed, { stripTrailingNumber });
+        if (norm.length < 14 || triedNorms.has(norm)) continue;
+        triedNorms.add(norm);
+
+        const tokens = getFuzzyTokens(norm);
+        if (tokens.length < 2) continue;
+
+        const tokenSet = new Set(tokens);
+        const compact = norm.replace(/\s+/g, "");
+        const stripped = normalizeForFuzzy(trimmed, {
+          stripSponsor: true,
+          stripTrailingNumber,
+        });
+        const strippedCompact = stripped.replace(/\s+/g, "");
+        const strippedTokens = getFuzzyTokens(stripped);
+
+        for (const doc of this.fuzzyCorpus) {
+          if (preferredType && doc.entry.type !== preferredType) continue;
+          if (isWorkshop && !/\bworkshop\b/i.test(doc.entry.name)) continue;
+          if (hasModifierConflict(tokenSet, doc.tokenSet)) continue;
+
+          // O(1) lower-bound length-ratio prune: levSim <= minLen / maxLen
+          const fullMaxLen = Math.max(compact.length, doc.compact.length);
+          const fullMinLen = Math.min(compact.length, doc.compact.length);
+          const canPassFull = fullMaxLen > 0 && fullMinLen / fullMaxLen >= 0.7;
+
+          const hasDistinctStripped =
+            (stripped !== norm || doc.stripped !== doc.norm) &&
+            stripped.length >= 12 &&
+            doc.stripped.length >= 12;
+          const stripMaxLen = hasDistinctStripped
+            ? Math.max(strippedCompact.length, doc.strippedCompact.length)
+            : 0;
+          const stripMinLen = hasDistinctStripped
+            ? Math.min(strippedCompact.length, doc.strippedCompact.length)
+            : 0;
+          const canPassStrip =
+            hasDistinctStripped &&
+            stripMaxLen > 0 &&
+            stripMinLen / stripMaxLen >= 0.7;
+
+          if (!canPassFull && !canPassStrip) continue;
+
+          const compactSim = canPassFull
+            ? levenshteinSimilarity(compact, doc.compact)
+            : 0;
+          const fullLev = canPassFull
+            ? Math.max(levenshteinSimilarity(norm, doc.norm), compactSim * 0.99)
+            : 0;
+          const stripLev = canPassStrip
+            ? Math.max(
+                levenshteinSimilarity(stripped, doc.stripped),
+                levenshteinSimilarity(strippedCompact, doc.strippedCompact) *
+                  0.99,
+              )
+            : 0;
+          const bestLev = Math.max(fullLev, stripLev * 0.98);
+          if (bestLev < 0.72) continue;
+
+          const fullAna = analyzeFuzzyTokens(tokens, doc.tokens, getIdf);
+          const stripAna =
+            hasDistinctStripped &&
+            strippedTokens.length >= 2 &&
+            doc.strippedTokens.length >= 2
+              ? analyzeFuzzyTokens(strippedTokens, doc.strippedTokens, getIdf)
+              : { weightedDice: 0, unmatchedTopical: ["_"] };
+
+          const wDice = Math.max(
+            fullAna.weightedDice,
+            stripAna.weightedDice * 0.98,
+          );
+          const unmatchedTopical =
+            fullAna.unmatchedTopical.length <= stripAna.unmatchedTopical.length
+              ? fullAna.unmatchedTopical
+              : stripAna.unmatchedTopical;
+
+          const topicalClean =
+            unmatchedTopical.length === 0 &&
+            ((wDice >= 0.88 && bestLev >= 0.72) ||
+              (wDice >= 0.85 && bestLev >= 0.8));
+          const compactDist = levenshteinDistance(compact, doc.compact);
+          const compactClean =
+            (compact === doc.compact ||
+              (compactDist <= 2 &&
+                compactSim >= 0.93 &&
+                tokens.length === doc.tokens.length)) &&
+            wDice >= 0.72;
+
+          if (!topicalClean && !compactClean) continue;
+
+          const score = 0.55 * wDice + 0.45 * bestLev;
+          const identityKey = `${doc.entry.name.toLowerCase()}|${doc.entry.type}|${doc.entry.rank}`;
+          const prev = bestByIdentity.get(identityKey);
+          if (!prev || score > prev.score) {
+            bestByIdentity.set(identityKey, { entry: doc.entry, score });
+          }
+        }
+      }
+    }
+
+    if (bestByIdentity.size === 0) return null;
+
+    const ranked = Array.from(bestByIdentity.values()).sort(
+      (a, b) => b.score - a.score,
+    );
+    if (ranked.length >= 2 && ranked[0].score - ranked[1].score < 0.03) {
+      // Reject ambiguous near-ties across distinct CCF venues
+      return null;
+    }
+
+    const best = ranked[0];
+    return {
+      rank: best.entry.rank,
+      entry: best.entry,
+      matchedBy: "fuzzy_name",
+      confidence: "low",
+      similarity: Number(Math.min(1, best.score).toFixed(2)),
+    };
   }
 
   match(input: CCFMatchInput): CCFMatchResult {
@@ -456,6 +884,12 @@ export class CCFMatcher {
           confidence: "medium",
         };
       }
+    }
+
+    // L5: Fuzzy venue name match fallback (strictly guarded against false positives)
+    const fuzzyHit = this.matchFuzzyVenue(rawStrings, preferredType, isWorkshop);
+    if (fuzzyHit) {
+      return fuzzyHit;
     }
 
     return {

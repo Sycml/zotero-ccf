@@ -7,6 +7,7 @@ const MATCH_METHOD_LABELS_ZH: Record<string, string> = {
   exact_name: "期刊/会议全称匹配",
   alias: "别名映射匹配",
   abbr: "简称匹配",
+  fuzzy_name: "名称模糊匹配",
 };
 
 const MATCH_METHOD_LABELS_EN: Record<string, string> = {
@@ -14,21 +15,29 @@ const MATCH_METHOD_LABELS_EN: Record<string, string> = {
   exact_name: "Exact venue name",
   alias: "Alias mapping",
   abbr: "Abbreviation match",
+  fuzzy_name: "Fuzzy venue name match",
 };
 
-export function getCcfColumnSortValue(record?: CachedVenueRecord): string {
+export interface CcfRankFormatOptions {
+  showNonCcfLabel?: boolean;
+}
+
+export function getCcfColumnSortValue(
+  record?: CachedVenueRecord,
+  options: CcfRankFormatOptions = {},
+): string {
   if (!record || record.source === "not-found") {
     return "";
   }
   switch (record.ccfRank) {
     case "A":
-      return "CCF-A";
+      return "A";
     case "B":
-      return "CCF-B";
+      return "B";
     case "C":
-      return "CCF-C";
+      return "C";
     case "None":
-      return "非CCF";
+      return options.showNonCcfLabel ? "非CCF" : "";
     default:
       return "";
   }
@@ -351,10 +360,13 @@ export function getCcfAbbrColumnValue(record?: CachedVenueRecord): string {
 
 export function getBadgeVariant(cellValue: string): CCFBadgeVariant {
   switch (cellValue) {
+    case "A":
     case "CCF-A":
       return "a";
+    case "B":
     case "CCF-B":
       return "b";
+    case "C":
     case "CCF-C":
       return "c";
     case "非CCF":
@@ -432,7 +444,32 @@ export function formatCcfTooltip(
     const methodLabel = isZh
       ? MATCH_METHOD_LABELS_ZH[record.matchedBy] || record.matchedBy
       : MATCH_METHOD_LABELS_EN[record.matchedBy] || record.matchedBy;
-    lines.push(isZh ? `匹配方式: ${methodLabel}` : `Matched by: ${methodLabel}`);
+    const simSuffix =
+      record.matchedBy === "fuzzy_name" &&
+      typeof record.ccfMatchSimilarity === "number"
+        ? isZh
+          ? ` (相似度 ${Math.round(record.ccfMatchSimilarity * 100)}%)`
+          : ` (${Math.round(record.ccfMatchSimilarity * 100)}% similarity)`
+        : "";
+    lines.push(
+      isZh
+        ? `匹配方式: ${methodLabel}${simSuffix}`
+        : `Matched by: ${methodLabel}${simSuffix}`,
+    );
+  }
+
+  if (record.searchMatchMode === "title-fuzzy") {
+    const scoreSuffix =
+      typeof record.titleMatchScore === "number"
+        ? isZh
+          ? ` (相似度 ${Math.round(record.titleMatchScore * 100)}%)`
+          : ` (${Math.round(record.titleMatchScore * 100)}% similarity)`
+        : "";
+    lines.push(
+      isZh
+        ? `OpenAlex 检索方式: 标题模糊匹配${scoreSuffix}`
+        : `OpenAlex Retrieval: Fuzzy title match${scoreSuffix}`,
+    );
   }
 
   if (record.arxivComment) {
@@ -496,11 +533,24 @@ export function formatOpenAlexVenueCell(
     };
   }
 
+  const fuzzyRetrievalLine =
+    record.searchMatchMode === "title-fuzzy"
+      ? `\n${
+          isZh ? "检索方式: 标题模糊匹配" : "Retrieval: Fuzzy title match"
+        }${
+          typeof record.titleMatchScore === "number"
+            ? isZh
+              ? ` (相似度 ${Math.round(record.titleMatchScore * 100)}%)`
+              : ` (${Math.round(record.titleMatchScore * 100)}%)`
+            : ""
+        }`
+      : "";
+
   const tooltip = differs
     ? isZh
-      ? `OpenAlex 正式来源: ${record.venueName}\nZotero 当前来源: ${localVenue || "(空)"}\n提示: 可右键“将识别的期刊/会议写回文献字段”`
-      : `OpenAlex Venue: ${record.venueName}\nCurrent Zotero Venue: ${localVenue || "(empty)"}\nTip: Right-click to write back to item`
-    : record.venueName;
+      ? `OpenAlex 正式来源: ${record.venueName}${fuzzyRetrievalLine}\nZotero 当前来源: ${localVenue || "(空)"}\n提示: 可右键“将识别的期刊/会议写回文献字段”`
+      : `OpenAlex Venue: ${record.venueName}${fuzzyRetrievalLine}\nCurrent Zotero Venue: ${localVenue || "(empty)"}\nTip: Right-click to write back to item`
+    : `${record.venueName}${fuzzyRetrievalLine}`;
 
   return { text, differs, tooltip };
 }

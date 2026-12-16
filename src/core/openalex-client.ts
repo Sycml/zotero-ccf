@@ -9,6 +9,7 @@ import type {
   VenueCategoryType,
 } from "../types/openalex";
 import { normalizeIssn } from "./ccf-matcher";
+import { levenshteinSimilarity, stripDiacritics } from "./string-similarity";
 
 export const OPENALEX_BASE_URL = "https://api.openalex.org";
 export const WORK_SELECT_FIELDS =
@@ -91,8 +92,7 @@ export function extractArxivId(input: {
 
 function tokenizeTitle(raw?: string | null): string[] {
   if (!raw) return [];
-  return String(raw)
-    .normalize("NFKC")
+  return stripDiacritics(raw)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
@@ -117,6 +117,42 @@ export function titleSimilarity(a?: string | null, b?: string | null): number {
   }
   // Dice coefficient works reliably across short & long titles
   return (2 * overlap) / (setA.size + setB.size);
+}
+
+export function extractMainTitle(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  const match = trimmed.match(/^(.+?)\s*(?::|—|–|\s+-\s+)\s+.+$/);
+  if (!match) return null;
+  const mainPart = match[1].trim();
+  const tokens = tokenizeTitle(mainPart);
+  const compactLen = tokens.join("").length;
+  if (tokens.length >= 3 || compactLen >= 15) {
+    return mainPart;
+  }
+  return null;
+}
+
+export function buildFuzzySearchQuery(rawTitle?: string | null): string {
+  if (!rawTitle) return "";
+  const cleaned = stripDiacritics(rawTitle)
+    // Strip trailing/inline bracketed annotations like "[Extended Abstract]" or "(Preprint)"
+    .replace(
+      /\s*\[(?:extended\s+abstract|preprint|technical\s+report|arxiv|short\s+paper|full\s+paper|poster|demo|oral|spotlight|workshop)[^\]]*\]/gi,
+      " ",
+    )
+    .replace(
+      /\s*\((?:extended\s+abstract|preprint|technical\s+report|arxiv|short\s+paper|full\s+paper|poster|demo)\)/gi,
+      " ",
+    )
+    .replace(/[$\\{}[\](),"'“”‘’:;|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (cleaned.length < 6) return "";
+  const words = cleaned.split(/\s+/).slice(0, 20);
+  const query = words.join(" ").trim();
+  return query.length >= 6 ? query : "";
 }
 
 function classifySourceType(
@@ -243,18 +279,64 @@ export function selectBestVenue(work: OpenAlexWork): OpenAlexVenueResult | null 
   };
 }
 
+function matchesFirstAuthor(
+  firstAuthorLastName: string | undefined,
+  authorships: OpenAlexWork["authorships"],
+): boolean {
+  if (!firstAuthorLastName || !authorships?.length) return false;
+  const targetLast = stripDiacritics(firstAuthorLastName)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  if (targetLast.length < 2) return false;
+
+  return authorships.some((a) => {
+    const rawName = a.author?.display_name || a.raw_author_name || "";
+    if (!rawName) return false;
+    const normName = stripDiacritics(rawName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    if (!normName) return false;
+
+    if (targetLast.includes(" ")) {
+      return ` ${normName} `.includes(` ${targetLast} `);
+    }
+    const tokens = normName.split(/\s+/);
+    if (targetLast.length <= 3) {
+      return tokens.includes(targetLast);
+    }
+    return tokens.includes(targetLast) || normName.includes(targetLast);
+  });
+}
+
 function pickBestMatchingWork(
   works: OpenAlexWork[],
   item: ItemQueryInput,
-  options: { requirePublishedVenue?: boolean; allowForwardYears?: boolean } = {},
+  options: {
+    requirePublishedVenue?: boolean;
+    allowForwardYears?: boolean;
+    fuzzy?: boolean;
+  } = {},
 ): OpenAlexVenueResult | null {
+  const isFuzzy = Boolean(options.fuzzy);
+  const queryTokens = tokenizeTitle(item.title);
+  const compactQuery = queryTokens.join("");
+  if (queryTokens.length === 0) return null;
+
+  // Guard: never fuzzy-match very short titles (e.g. "Transformers", "Diffusion")
+  if (isFuzzy && queryTokens.length < 3 && compactQuery.length < 12) {
+    return null;
+  }
+
+  const mainQueryTitle = isFuzzy ? extractMainTitle(item.title) : null;
+
   let bestScore = -1;
   let bestVenue: OpenAlexVenueResult | null = null;
 
   for (const work of works) {
     const candidateTitle = work.title || work.display_name;
-    const sim = titleSimilarity(item.title, candidateTitle);
-    if (sim < 0.88) continue;
+    if (!candidateTitle) continue;
 
     if (item.year && work.publication_year) {
       const diff = work.publication_year - item.year;
@@ -265,33 +347,98 @@ function pickBestMatchingWork(
       }
     }
 
+    const tokenDice = titleSimilarity(item.title, candidateTitle);
+    const hasAuthorInfo = Boolean(
+      item.firstAuthorLastName &&
+        item.firstAuthorLastName.trim().length >= 2 &&
+        work.authorships?.length,
+    );
+    const authorMatched = matchesFirstAuthor(
+      item.firstAuthorLastName,
+      work.authorships,
+    );
+
+    let matchSim = tokenDice;
+
+    if (!isFuzzy) {
+      if (tokenDice < 0.88) continue;
+    } else {
+      const candTokens = tokenizeTitle(candidateTitle);
+      const compactCand = candTokens.join("");
+      const compactLevSim =
+        compactQuery.length >= 15 && compactCand.length >= 15
+          ? levenshteinSimilarity(compactQuery, compactCand)
+          : 0;
+
+      const mainCandTitle = extractMainTitle(candidateTitle);
+      let mainTitleDice = 0;
+      if (mainQueryTitle) {
+        mainTitleDice = Math.max(
+          mainTitleDice,
+          titleSimilarity(mainQueryTitle, candidateTitle),
+        );
+      }
+      if (mainCandTitle) {
+        mainTitleDice = Math.max(
+          mainTitleDice,
+          titleSimilarity(item.title, mainCandTitle),
+        );
+      }
+      if (mainQueryTitle && mainCandTitle) {
+        mainTitleDice = Math.max(
+          mainTitleDice,
+          titleSimilarity(mainQueryTitle, mainCandTitle),
+        );
+      }
+
+      const effectiveSim = Math.max(tokenDice, compactLevSim * 0.98);
+      const passesTierF1 =
+        effectiveSim >= 0.8 &&
+        (!hasAuthorInfo ||
+          authorMatched ||
+          (effectiveSim >= 0.85 && queryTokens.length >= 4));
+      const passesTierF2 =
+        authorMatched &&
+        (effectiveSim >= 0.68 ||
+          (mainTitleDice >= 0.85 && tokenDice >= 0.55));
+
+      if (!passesTierF1 && !passesTierF2) continue;
+
+      matchSim = Math.min(
+        1,
+        Math.max(
+          effectiveSim,
+          mainTitleDice >= 0.85 && authorMatched
+            ? (tokenDice + mainTitleDice) / 2
+            : 0,
+        ),
+      );
+    }
+
     const venue = selectBestVenue(work);
     if (!venue) continue;
     if (options.requirePublishedVenue && venue.isPreprintOnly) continue;
 
-    let score = sim * 100;
+    let score = matchSim * 100;
     if (!venue.isPreprintOnly) score += 20;
     if (venue.venueType === "journal" || venue.venueType === "conference") {
       score += 15;
     }
     if (venue.isPublishedVersion) score += 10;
 
-    if (item.firstAuthorLastName && work.authorships?.length) {
-      const targetLast = item.firstAuthorLastName.toLowerCase().trim();
-      const matchedAuthor = work.authorships.some((a) => {
-        const name = (
-          a.author?.display_name ||
-          a.raw_author_name ||
-          ""
-        ).toLowerCase();
-        return targetLast.length >= 2 && name.includes(targetLast);
-      });
-      if (matchedAuthor) score += 12;
+    if (authorMatched) {
+      score += isFuzzy ? 20 : 12;
+    } else if (isFuzzy && hasAuthorInfo) {
+      score -= 15;
     }
 
     if (score > bestScore) {
       bestScore = score;
-      bestVenue = venue;
+      bestVenue = {
+        ...venue,
+        searchMatchMode: isFuzzy ? "title-fuzzy" : "title-exact",
+        titleMatchScore: Number(matchSim.toFixed(2)),
+      };
     }
   }
 
@@ -462,7 +609,8 @@ export class OpenAlexClient {
       );
     }
     const work = JSON.parse(res.body) as OpenAlexWork;
-    return selectBestVenue(work);
+    const venue = selectBestVenue(work);
+    return venue ? { ...venue, searchMatchMode: "doi" } : null;
   }
 
   async fetchByBatchDois(
@@ -493,25 +641,25 @@ export class OpenAlexClient {
         const workDoi = normalizeDoi(work.doi || work.ids?.doi);
         const venue = selectBestVenue(work);
         if (workDoi && venue) {
-          resultMap.set(workDoi, venue);
+          resultMap.set(workDoi, { ...venue, searchMatchMode: "doi" });
         }
       }
     }
     return resultMap;
   }
 
-  async searchByTitle(
-    item: ItemQueryInput,
-    options: { excludePreprints?: boolean; allowForwardYears?: boolean } = {},
-  ): Promise<OpenAlexVenueResult | null> {
-    const cleanTitle = (item.title || "")
+  private async fetchTitleSearchWorks(
+    rawTitle: string | undefined,
+    excludePreprints?: boolean,
+  ): Promise<OpenAlexWork[]> {
+    const cleanTitle = (rawTitle || "")
       .replace(/[,:;|]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-    if (cleanTitle.length < 6) return null;
+    if (cleanTitle.length < 6) return [];
 
     const filters = [`title.search:${encodeURIComponent(cleanTitle)}`];
-    if (options.excludePreprints) {
+    if (excludePreprints) {
       filters.push("type:!preprint");
     }
 
@@ -519,11 +667,55 @@ export class OpenAlexClient {
       ",",
     )}&per_page=5&select=${WORK_SELECT_FIELDS}`;
     const res = await this.requestJson(url);
-    if (res.status === 404) return null;
+    if (res.status === 404) return [];
     if (res.status >= 400) {
       throw new OpenAlexHttpError(
         res.status,
         `OpenAlex title search failed with HTTP ${res.status}`,
+      );
+    }
+    const data = JSON.parse(res.body) as { results?: OpenAlexWork[] };
+    return data.results || [];
+  }
+
+  async searchByTitle(
+    item: ItemQueryInput,
+    options: { excludePreprints?: boolean; allowForwardYears?: boolean } = {},
+  ): Promise<OpenAlexVenueResult | null> {
+    const works = await this.fetchTitleSearchWorks(
+      item.title,
+      options.excludePreprints,
+    );
+    if (works.length === 0) return null;
+
+    return pickBestMatchingWork(works, item, {
+      requirePublishedVenue: options.excludePreprints,
+      allowForwardYears: options.allowForwardYears,
+      fuzzy: false,
+    });
+  }
+
+  async searchByTitleFuzzy(
+    item: ItemQueryInput,
+    options: { excludePreprints?: boolean; allowForwardYears?: boolean } = {},
+  ): Promise<OpenAlexVenueResult | null> {
+    const fuzzyQuery = buildFuzzySearchQuery(item.title);
+    if (!fuzzyQuery) return null;
+
+    const params = [`search=${encodeURIComponent(fuzzyQuery)}`];
+    if (options.excludePreprints) {
+      params.push("filter=type:!preprint");
+    }
+    params.push("per_page=10");
+    params.push(`select=${WORK_SELECT_FIELDS}`);
+
+    const url = `${OPENALEX_BASE_URL}/works?${params.join("&")}`;
+    const res = await this.requestJson(url);
+    if (res.status === 404) return null;
+    if (res.status >= 400) {
+      throw new OpenAlexHttpError(
+        res.status,
+        `OpenAlex fuzzy search failed with HTTP ${res.status}`,
       );
     }
     const data = JSON.parse(res.body) as { results?: OpenAlexWork[] };
@@ -533,7 +725,37 @@ export class OpenAlexClient {
     return pickBestMatchingWork(works, item, {
       requirePublishedVenue: options.excludePreprints,
       allowForwardYears: options.allowForwardYears,
+      fuzzy: true,
     });
+  }
+
+  async searchByTitleWithFallback(
+    item: ItemQueryInput,
+    options: { excludePreprints?: boolean; allowForwardYears?: boolean } = {},
+  ): Promise<OpenAlexVenueResult | null> {
+    const exactWorks = await this.fetchTitleSearchWorks(
+      item.title,
+      options.excludePreprints,
+    );
+
+    if (exactWorks.length > 0) {
+      const exactHit = pickBestMatchingWork(exactWorks, item, {
+        requirePublishedVenue: options.excludePreprints,
+        allowForwardYears: options.allowForwardYears,
+        fuzzy: false,
+      });
+      if (exactHit) return exactHit;
+
+      // Reuse already-fetched candidates with fuzzy scoring before issuing another HTTP request
+      const reusedFuzzyHit = pickBestMatchingWork(exactWorks, item, {
+        requirePublishedVenue: options.excludePreprints,
+        allowForwardYears: options.allowForwardYears,
+        fuzzy: true,
+      });
+      if (reusedFuzzyHit) return reusedFuzzyHit;
+    }
+
+    return this.searchByTitleFuzzy(item, options);
   }
 
   async queryItems(
@@ -581,18 +803,20 @@ export class OpenAlexClient {
       }
     }
 
-    // Stage B & C: Resolve preprint-only works or items without DOI hits via title search
+    // Stage B & C: Resolve preprint-only works or items without DOI hits via exact -> fuzzy title search
     let completed = 0;
     for (const item of items) {
       const doi = itemDoiMap.get(item.itemKey);
       let venue = doi ? doiResults.get(doi) || null : null;
 
       if (!venue && item.title) {
-        venue = await this.searchByTitle(item, { excludePreprints: false });
+        venue = await this.searchByTitleWithFallback(item, {
+          excludePreprints: false,
+        });
       }
 
       if (venue && venue.isPreprintOnly && item.title) {
-        const published = await this.searchByTitle(item, {
+        const published = await this.searchByTitleWithFallback(item, {
           excludePreprints: true,
           allowForwardYears: true,
         });
