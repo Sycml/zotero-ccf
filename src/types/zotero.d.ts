@@ -10,12 +10,38 @@ declare namespace Zotero {
   function getMainWindow(): Window & Record<string, any>;
   function getMainWindows(): Array<Window & Record<string, any>>;
   function getActiveZoteroPane(): ZoteroPane;
-  function setTimeout(fn: () => void, ms: number): number;
-  function clearTimeout(id: number): void;
   function launchURL(url: string): void;
+
+  interface CollectionTreeRow {
+    isLibrary?(includeUser?: boolean): boolean;
+    isCollection?(): boolean;
+    isTrash?(): boolean;
+    isFeed?(): boolean;
+    isFeeds?(): boolean;
+    ref?: Collection | { libraryID?: number; id?: number; name?: string };
+  }
+
+  interface Collection {
+    id: number;
+    key?: string;
+    libraryID: number;
+    name: string;
+    getChildItems(asIDs?: boolean, includeDeleted?: boolean): Item[];
+    getChildCollections?(asIDs?: boolean, includeDeleted?: boolean): Collection[];
+  }
 
   interface ZoteroPane {
     getSelectedItems(asIDs?: boolean): Item[];
+    getSelectedCollections?(): Collection[];
+    getSelectedCollection?(): Collection | false | null;
+    getSelectedLibraryIDs?(): number[];
+    getSelectedLibraryID?(): number;
+    getCollectionTreeRow?(): CollectionTreeRow | null;
+    getCollectionTreeRows?(): CollectionTreeRow[];
+  }
+
+  namespace Libraries {
+    const userLibraryID: number;
   }
 
   interface Creator {
@@ -31,6 +57,8 @@ declare namespace Zotero {
     key: string;
     libraryID: number;
     itemType: string;
+    deleted?: boolean;
+    isFeedItem?: boolean;
     isRegularItem(): boolean;
     getField(
       field: string,
@@ -46,6 +74,11 @@ declare namespace Zotero {
   namespace Items {
     function get(ids: number | number[]): Item | Item[];
     function getAsync(ids: number[]): Promise<Item[]>;
+    function getAll(
+      libraryID: number,
+      onlyTopLevel?: boolean,
+      includeDeleted?: boolean,
+    ): Promise<Item[]>;
   }
 
   namespace ItemTypes {
@@ -145,6 +178,11 @@ declare namespace Zotero {
 
   interface MenuContext {
     items?: Item[];
+    collection?: Collection | null;
+    collections?: Collection[];
+    collectionTreeRow?: CollectionTreeRow | null;
+    collectionTreeRows?: CollectionTreeRow[];
+    libraryID?: number;
     menuElem?: Element;
     setL10nArgs(args: string): void;
     setEnabled(enabled: boolean): void;

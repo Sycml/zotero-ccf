@@ -33,15 +33,21 @@ import {
   PREF_SHOW_NON_CCF_LABEL,
   PREF_USE_PILL_BADGE,
 } from "./columns";
-import { MenuController } from "./menus";
+import {
+  type CollectionMenuTarget,
+  MenuController,
+  resolveCollectionMenuTarget,
+} from "./menus";
 import { AutoQueryNotifier } from "./notifier";
 import { ZoteroStorageAdapter } from "./storage-adapter";
+import { ToolbarController } from "./toolbar";
 
 const PREF_API_KEY = "extensions.openalex-ccf.apiKey";
 const PREF_LOCAL_FALLBACK = "extensions.openalex-ccf.fallbackToLocalMetadata";
 const PREF_ARXIV_COMMENTS = "extensions.openalex-ccf.fetchArxivComments";
 const STYLE_ELEMENT_ID = "openalex-ccf-style";
 const FTL_FILENAME = "openalex-ccf.ftl";
+const BULK_CONFIRM_THRESHOLD = 100;
 
 async function zoteroHttpFetcher(
   url: string,
@@ -122,6 +128,27 @@ function extractQueryInput(item: Zotero.Item): ItemQueryInput {
   };
 }
 
+function getBoolPref(key: string, defaultValue: boolean): boolean {
+  try {
+    const raw = Zotero.Prefs.get(key, true);
+    return raw === undefined ? defaultValue : Boolean(raw);
+  } catch {
+    return defaultValue;
+  }
+}
+
+function hasQueryableMetadata(q: ItemQueryInput): boolean {
+  return Boolean(q.doi || q.arxivId || (q.title || "").trim());
+}
+
+function getQueryFingerprint(q: ItemQueryInput): string {
+  return [
+    q.doi || "",
+    q.arxivId || "",
+    (q.title || "").trim().toLowerCase(),
+  ].join("|");
+}
+
 function extractItemSnapshot(item: Zotero.Item): ItemFieldSnapshot {
   return {
     itemKey: item.key,
@@ -133,14 +160,50 @@ function extractItemSnapshot(item: Zotero.Item): ItemFieldSnapshot {
   };
 }
 
+export function collectCollectionItems(
+  collections: Zotero.Collection[],
+  recursive: boolean,
+): Zotero.Item[] {
+  const visitedCollections = new Set<number>();
+  const itemMap = new Map<string, Zotero.Item>();
+
+  const visit = (col: Zotero.Collection) => {
+    if (!col || visitedCollections.has(col.id)) return;
+    visitedCollections.add(col.id);
+
+    const children = col.getChildItems?.(false, false) || [];
+    for (const item of children) {
+      if (!item || !item.isRegularItem() || item.deleted || item.isFeedItem) {
+        continue;
+      }
+      itemMap.set(`${item.libraryID}:${item.key}`, item);
+    }
+
+    if (recursive && typeof col.getChildCollections === "function") {
+      const subCols = col.getChildCollections(false, false) || [];
+      for (const sub of subCols) {
+        visit(sub);
+      }
+    }
+  };
+
+  for (const col of collections) {
+    visit(col);
+  }
+
+  return Array.from(itemMap.values());
+}
+
 export class OpenAlexCCFPlugin {
   private id = PLUGIN_ID;
-  private version = "1.2.0";
+  private version = "1.3.0";
   private rootURI = "";
   private initialized = false;
   private prefPaneID: string | null = null;
   private prefObserverIDs: symbol[] = [];
   private isQuerying = false;
+  private autoQueryQueue = new Map<string, Zotero.Item>();
+  private lastAutoNotFoundFingerprint = new Map<string, string>();
 
   private readonly matcher: CCFMatcher;
   private readonly cacheStore: CacheStore;
@@ -148,6 +211,7 @@ export class OpenAlexCCFPlugin {
   private readonly arxivClient: ArxivClient;
   private readonly columnManager = new ColumnManager();
   private readonly menuController = new MenuController();
+  private readonly toolbarController = new ToolbarController();
   private readonly notifier: AutoQueryNotifier;
 
   constructor() {
@@ -175,7 +239,7 @@ export class OpenAlexCCFPlugin {
   }): Promise<void> {
     if (this.initialized) return;
     this.id = params.id || PLUGIN_ID;
-    this.version = params.version || "1.2.0";
+    this.version = params.version || "1.3.0";
     this.rootURI = params.rootURI;
     this.initialized = true;
 
@@ -202,10 +266,17 @@ export class OpenAlexCCFPlugin {
 
     this.menuController.register(this.rootURI, this.cacheStore, {
       queryItems: (items, opts) => this.queryItems(items, opts),
+      queryCollectionOrLibrary: (target, opts) =>
+        this.queryCollectionOrLibrary(target, opts),
+      queryCurrentLibrary: (opts) => this.queryCurrentLibrary(opts),
       searchGoogleScholar: (items) => this.searchGoogleScholar(items),
       writeBackVenue: (items) => this.writeBackVenue(items),
       clearItemsCache: (items) => this.clearItemsCache(items),
     });
+
+    this.toolbarController.register(this.rootURI, () =>
+      this.queryCurrentView({ force: false }),
+    );
 
     this.notifier.register();
     for (const prefKey of [PREF_SHOW_NON_CCF_LABEL, PREF_USE_PILL_BADGE]) {
@@ -239,6 +310,9 @@ export class OpenAlexCCFPlugin {
     this.prefObserverIDs = [];
 
     this.notifier.unregister();
+    this.autoQueryQueue.clear();
+    this.lastAutoNotFoundFingerprint.clear();
+    this.toolbarController.unregister();
     this.menuController.unregister();
     await this.columnManager.unregister();
 
@@ -276,12 +350,15 @@ export class OpenAlexCCFPlugin {
       link.setAttribute("href", `${this.rootURI}content/style.css`);
       doc.documentElement?.appendChild(link);
     }
+
+    this.toolbarController.attachToWindow(win);
   }
 
   onMainWindowUnload(win: Window & Record<string, any>): void {
     const doc = win?.document;
     if (!doc) return;
 
+    this.toolbarController.detachFromWindow(win);
     doc.getElementById(STYLE_ELEMENT_ID)?.remove();
     doc.querySelector(`link[href="${FTL_FILENAME}"]`)?.remove();
   }
@@ -348,27 +425,63 @@ export class OpenAlexCCFPlugin {
     options: { force?: boolean; silent?: boolean } = {},
   ): Promise<void> {
     if (this.isQuerying) {
-      if (!options.silent) {
-        const pw = new Zotero.ProgressWindow({ closeOnClick: true });
-        pw.changeHeadline("OpenAlex CCF 评级");
-        pw.addDescription("已有查询任务正在运行，请稍候。");
-        pw.show();
-        pw.startCloseTimer(3000);
+      if (options.silent) {
+        for (const item of items) {
+          if (
+            !item ||
+            !item.isRegularItem() ||
+            item.deleted ||
+            item.isFeedItem
+          ) {
+            continue;
+          }
+          this.autoQueryQueue.set(`${item.libraryID}:${item.key}`, item);
+        }
+        return;
       }
+      const pw = new Zotero.ProgressWindow({ closeOnClick: true });
+      pw.changeHeadline("OpenAlex CCF 评级");
+      pw.addDescription("已有查询任务正在运行，请稍候。");
+      pw.show();
+      pw.startCloseTimer(3000);
       return;
     }
 
     const dedupedMap = new Map<string, Zotero.Item>();
     for (const item of items) {
-      if (!item || !item.isRegularItem()) continue;
+      if (!item || !item.isRegularItem() || item.deleted || item.isFeedItem) {
+        continue;
+      }
       dedupedMap.set(`${item.libraryID}:${item.key}`, item);
     }
 
-    const targets = Array.from(dedupedMap.values()).filter((item) => {
-      if (options.force) return true;
+    const queryInputs: ItemQueryInput[] = [];
+    const targets: Zotero.Item[] = [];
+
+    for (const item of dedupedMap.values()) {
+      const cacheKey = `${item.libraryID}:${item.key}`;
       const existing = this.cacheStore.get(item.libraryID, item.key);
-      return !existing || existing.source === "not-found";
-    });
+      if (!options.force && existing && existing.source !== "not-found") {
+        continue;
+      }
+
+      const q = extractQueryInput(item);
+      if (options.silent && !options.force) {
+        if (!hasQueryableMetadata(q)) {
+          continue;
+        }
+        if (
+          existing?.source === "not-found" &&
+          this.lastAutoNotFoundFingerprint.get(cacheKey) ===
+            getQueryFingerprint(q)
+        ) {
+          continue;
+        }
+      }
+
+      targets.push(item);
+      queryInputs.push(q);
+    }
 
     if (targets.length === 0) {
       if (!options.silent) {
@@ -383,10 +496,8 @@ export class OpenAlexCCFPlugin {
 
     this.isQuerying = true;
     this.syncApiKeyFromPrefs();
-    const useFallback = Boolean(Zotero.Prefs.get(PREF_LOCAL_FALLBACK, true));
-    const useArxivComments = Boolean(
-      Zotero.Prefs.get(PREF_ARXIV_COMMENTS, true),
-    );
+    const useFallback = getBoolPref(PREF_LOCAL_FALLBACK, true);
+    const useArxivComments = getBoolPref(PREF_ARXIV_COMMENTS, true);
 
     let pw: Zotero.ProgressWindow | null = null;
     let progressItem: InstanceType<Zotero.ProgressWindow["ItemProgress"]> | null =
@@ -408,9 +519,9 @@ export class OpenAlexCCFPlugin {
     let openAlexFoundCount = 0;
     let arxivCommentCount = 0;
     let fallbackCount = 0;
+    let stopDrainingQueue = false;
 
     try {
-      const queryInputs = targets.map(extractQueryInput);
       const inputByKey = new Map<string, ItemQueryInput>(
         queryInputs.map((q) => [q.itemKey, q]),
       );
@@ -666,6 +777,15 @@ export class OpenAlexCCFPlugin {
         }
 
         this.cacheStore.set(record);
+        const cacheKey = `${item.libraryID}:${item.key}`;
+        if (record.source === "not-found" && q) {
+          this.lastAutoNotFoundFingerprint.set(
+            cacheKey,
+            getQueryFingerprint(q),
+          );
+        } else {
+          this.lastAutoNotFoundFingerprint.delete(cacheKey);
+        }
         refreshedIds.push(item.id);
       }
 
@@ -708,6 +828,9 @@ export class OpenAlexCCFPlugin {
       }
     } catch (err) {
       Zotero.logError(err);
+      if (err instanceof OpenAlexQuotaError) {
+        stopDrainingQueue = true;
+      }
       if (pw && progressItem) {
         progressItem.setError();
         if (err instanceof OpenAlexQuotaError) {
@@ -724,6 +847,189 @@ export class OpenAlexCCFPlugin {
     } finally {
       this.isQuerying = false;
     }
+
+    if (stopDrainingQueue) {
+      this.autoQueryQueue.clear();
+    } else if (this.autoQueryQueue.size > 0) {
+      const queuedItems = Array.from(this.autoQueryQueue.values());
+      this.autoQueryQueue.clear();
+      void Promise.resolve().then(() =>
+        this.queryItems(queuedItems, { force: false, silent: true }),
+      );
+    }
+  }
+
+  private async collectLibraryItems(
+    libraryIDs: number[],
+  ): Promise<Zotero.Item[]> {
+    const itemMap = new Map<string, Zotero.Item>();
+    for (const libId of libraryIDs) {
+      if (!Number.isFinite(libId) || libId <= 0) continue;
+      const all = await Zotero.Items.getAll(libId, true, false);
+      for (const item of all || []) {
+        if (!item || !item.isRegularItem() || item.deleted || item.isFeedItem) {
+          continue;
+        }
+        itemMap.set(`${item.libraryID}:${item.key}`, item);
+      }
+    }
+    return Array.from(itemMap.values());
+  }
+
+  private async runOneClickBatchQuery(
+    items: Zotero.Item[],
+    scopeLabel: string,
+    options: { force?: boolean } = {},
+  ): Promise<{ total: number; pending: number; cancelled: boolean; busy: boolean }> {
+    if (this.isQuerying) {
+      const pw = new Zotero.ProgressWindow({ closeOnClick: true });
+      pw.changeHeadline("OpenAlex CCF 评级");
+      pw.addDescription("已有查询任务正在运行，请稍候。");
+      pw.show();
+      pw.startCloseTimer(3000);
+      return { total: items.length, pending: 0, cancelled: false, busy: true };
+    }
+
+    const regularItems = items.filter(
+      (item) =>
+        Boolean(item) &&
+        item.isRegularItem() &&
+        !item.deleted &&
+        !item.isFeedItem,
+    );
+
+    if (regularItems.length === 0) {
+      const pw = new Zotero.ProgressWindow({ closeOnClick: true });
+      pw.changeHeadline("OpenAlex CCF 一键查询");
+      pw.addDescription(`${scopeLabel}中没有可查询的常规文献。`);
+      pw.show();
+      pw.startCloseTimer(3000);
+      return { total: 0, pending: 0, cancelled: false, busy: false };
+    }
+
+    const force = Boolean(options.force);
+    const pendingItems = force
+      ? regularItems
+      : regularItems.filter((item) => {
+          const existing = this.cacheStore.get(item.libraryID, item.key);
+          return !existing || existing.source === "not-found";
+        });
+
+    if (pendingItems.length === 0) {
+      const pw = new Zotero.ProgressWindow({ closeOnClick: true });
+      pw.changeHeadline("OpenAlex CCF 一键查询");
+      pw.addDescription(
+        `${scopeLabel}中的 ${regularItems.length} 篇文献均已有缓存结果（可使用“强制重新查询”刷新）。`,
+      );
+      pw.show();
+      pw.startCloseTimer(3500);
+      return {
+        total: regularItems.length,
+        pending: 0,
+        cancelled: false,
+        busy: false,
+      };
+    }
+
+    if (pendingItems.length > BULK_CONFIRM_THRESHOLD) {
+      const confirmed = Services.prompt.confirm(
+        Zotero.getMainWindow(),
+        "OpenAlex CCF 一键查询确认",
+        `即将在「${scopeLabel}」中${force ? "强制重新" : ""}查询 ${pendingItems.length} 篇文献的 CCF 评级，是否继续？`,
+      );
+      if (!confirmed) {
+        return {
+          total: regularItems.length,
+          pending: pendingItems.length,
+          cancelled: true,
+          busy: false,
+        };
+      }
+    }
+
+    await this.queryItems(pendingItems, { force, silent: false });
+    return {
+      total: regularItems.length,
+      pending: pendingItems.length,
+      cancelled: false,
+      busy: false,
+    };
+  }
+
+  async queryCollectionOrLibrary(
+    target: CollectionMenuTarget,
+    options: { force?: boolean } = {},
+  ): Promise<{ total: number; pending: number; cancelled: boolean; busy: boolean }> {
+    if (target.collections.length > 0) {
+      let recursive = true;
+      try {
+        const pref = Zotero.Prefs.get("recursiveCollections");
+        if (pref !== undefined) {
+          recursive = Boolean(pref);
+        }
+      } catch {
+        recursive = true;
+      }
+
+      const items = collectCollectionItems(target.collections, recursive);
+      const label =
+        target.collections.length === 1
+          ? `分类「${target.collections[0].name}」`
+          : `所选 ${target.collections.length} 个分类`;
+      return await this.runOneClickBatchQuery(items, label, options);
+    }
+
+    const libIDs =
+      target.libraryIDs.length > 0
+        ? target.libraryIDs
+        : [Zotero.Libraries.userLibraryID];
+    const items = await this.collectLibraryItems(libIDs);
+    const label = libIDs.length > 1 ? `所选 ${libIDs.length} 个文库` : "当前文库";
+    return await this.runOneClickBatchQuery(items, label, options);
+  }
+
+  async queryCurrentView(
+    options: { force?: boolean } = {},
+  ): Promise<{ total: number; pending: number; cancelled: boolean; busy: boolean }> {
+    const target = resolveCollectionMenuTarget({});
+    if (target) {
+      return await this.queryCollectionOrLibrary(target, options);
+    }
+    return await this.queryCurrentLibrary(options);
+  }
+
+  async queryCurrentLibrary(
+    options: { force?: boolean } = {},
+  ): Promise<{ total: number; pending: number; cancelled: boolean; busy: boolean }> {
+    const pane = Zotero.getActiveZoteroPane?.();
+    const libraryIDs: number[] = [];
+    if (pane) {
+      if (typeof pane.getSelectedLibraryIDs === "function") {
+        try {
+          for (const id of pane.getSelectedLibraryIDs() || []) {
+            if (typeof id === "number" && id > 0) libraryIDs.push(id);
+          }
+        } catch {
+          // ignore
+        }
+      } else if (typeof pane.getSelectedLibraryID === "function") {
+        try {
+          const id = pane.getSelectedLibraryID();
+          if (typeof id === "number" && id > 0) libraryIDs.push(id);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    if (libraryIDs.length === 0) {
+      libraryIDs.push(Zotero.Libraries.userLibraryID);
+    }
+
+    return await this.queryCollectionOrLibrary(
+      { collections: [], libraryIDs },
+      options,
+    );
   }
 
   searchGoogleScholar(items: Zotero.Item[]): void {
@@ -842,6 +1148,7 @@ export class OpenAlexCCFPlugin {
     const ids: number[] = [];
     for (const item of items) {
       if (!item || !item.isRegularItem()) continue;
+      this.lastAutoNotFoundFingerprint.delete(`${item.libraryID}:${item.key}`);
       if (this.cacheStore.delete(item.libraryID, item.key)) {
         ids.push(item.id);
       }
@@ -854,6 +1161,7 @@ export class OpenAlexCCFPlugin {
 
   async clearAllCache(): Promise<void> {
     this.cacheStore.clear();
+    this.lastAutoNotFoundFingerprint.clear();
     await this.cacheStore.flushNow();
     Zotero.ItemTreeManager.refreshColumns();
   }

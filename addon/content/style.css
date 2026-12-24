@@ -135,3 +135,9 @@
   margin: 4px 0;
   font-size: 12px;
 }
+
+/* Main toolbar one-click query button */
+.openalex-ccf-toolbar-btn {
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+}

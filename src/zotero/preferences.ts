@@ -102,6 +102,45 @@ const OpenAlexCCFPrefs = {
     }
   },
 
+  async queryAllUncached(): Promise<void> {
+    const plugin = getPlugin();
+    const btn = getEl<any>("openalex-ccf-query-all-btn");
+    const statusEl = getEl("openalex-ccf-cache-status");
+    if (!plugin) return;
+
+    if (btn) btn.disabled = true;
+    if (statusEl) {
+      statusEl.textContent = "正在一键查询当前文库未缓存文献...";
+      statusEl.className = "openalex-ccf-status";
+    }
+
+    try {
+      const res = await plugin.queryCurrentLibrary({ force: false });
+      this.refreshStats();
+      if (statusEl) {
+        if (res?.busy) {
+          statusEl.textContent = "已有查询任务正在运行，请稍候。";
+        } else if (res?.cancelled) {
+          statusEl.textContent = "已取消批量查询。";
+        } else if (res && res.pending === 0) {
+          statusEl.textContent = "当前文库所有文献均已有缓存结果。";
+        } else {
+          statusEl.textContent = `已完成 ${res?.pending ?? 0} 篇文献查询。`;
+          statusEl.className = "openalex-ccf-status openalex-ccf-status-ok";
+        }
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = `查询失败: ${
+          err instanceof Error ? err.message : String(err)
+        }`;
+        statusEl.className = "openalex-ccf-status openalex-ccf-status-err";
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  },
+
   async clearAllCache(): Promise<void> {
     const plugin = getPlugin();
     if (!plugin) return;

@@ -37,8 +37,14 @@ Right-click the Zotero item-tree column header to enable any of the three column
 | **`CCF Abbr`** | `TPAMI`, `CVPR`, `NeurIPS`, `CoRL`, `RA-L`, etc. | Displays the official CCF abbreviation (or catalog name if none); also automatically derives concise abbreviations for non-CCF venues (well-known venues, `arXiv`, `Workshop`, and ISO-4 shortening) |
 | **`Published Venue`** | Venue name resolved from OpenAlex or arXiv | Prefixed with `✦ ` whenever the detected venue differs from Zotero's current local field, making write-back candidates easy to spot |
 
-### 5. Context Menu, Google Scholar Search & Safe Write-Back
+### 5. Auto-Query on Import, One-Click Batch Query, Google Scholar & Safe Write-Back
 - **Non-Destructive Local Cache**: Query results are stored in `<Zotero Data Dir>/openalex-ccf/cache.json` without mutating your Zotero library fields automatically.
+- **Automatic Query on Import**: Newly imported items (via Zotero Connector, Add by Identifier, BibTeX/RIS import, or PDF metadata recognition) are automatically debounced, queued, and queried in the background—including delayed follow-up checks when metadata/DOI is populated right after creation.
+- **One-Click Batch Query** (automatically skips cached items; prompts for confirmation when > 100 items are queued):
+  - **Main Toolbar Button**: Click the CCF icon in the Zotero toolbar to query all uncached items in the current collection (or current library).
+  - **Collection / Library Context Menu**: Right-click any collection or library → **`OpenAlex CCF Rank`** to fetch unqueried items or force re-query all items.
+  - **Tools Menu**: Select **Tools → `OpenAlex CCF: One-click Query Current Library`**.
+  - **Preferences Button**: Click **One-click Query All Unqueried** in **Settings → OpenAlex CCF Rank** to backfill the library and refresh cache statistics.
 - Right-click selected item(s) → **`OpenAlex CCF Rank`** submenu:
   - **Fetch CCF Rank (OpenAlex / arXiv)**: Query uncached or previously not-found items.
   - **Force Re-query OpenAlex / arXiv**: Bypass cache and refresh metadata.
@@ -56,7 +62,7 @@ Configure the plugin in Zotero **Settings → OpenAlex CCF Rank**:
 - **Column Display (Live Refresh)**:
   - Display CCF rank as colored pill badges (enabled by default; uncheck for plain `A` / `B` / `C` text)
   - Show `"Non-CCF"` label for non-CCF venues (hidden by default)
-- **Catalog & Local Cache Stats**: View built-in CCF 2026 catalog counts, cached rank breakdown, and clear all cached entries in one click.
+- **Catalog & Local Cache Stats**: View built-in CCF 2026 catalog counts, cached rank breakdown, trigger **One-click Query All Unqueried**, or clear all cached entries.
 
 ---
 
